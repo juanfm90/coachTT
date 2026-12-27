@@ -1,0 +1,11 @@
+# Vídeos: no se suben, salen jugadores reconocibles
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+*.m4v
+*.3gp
+
+.DS_Store
+node_modules/
