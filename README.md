@@ -4,14 +4,24 @@ Analizador de vídeo para entrenadores de tenis de mesa. Eliges un vídeo grabad
 
 Todo se calcula en el navegador: **el vídeo no se sube a ningún sitio**.
 
-## Qué hace
+## Dos modos
 
-- Encuentra la mesa y sigue la bola, también con el móvil en la mano o con zoom.
-- Cuenta puntos y golpes, y propone el ganador de cada punto.
-- Sitúa los botes en un mapa de la mesa: todos a la vez o en directo, según avanza el vídeo.
-- Calcula la velocidad de los golpes y la altura sobre la red.
-- Reconoce los entrenamientos de un solo jugador, también con panel de rebote.
-- **Mecánica del jugador:** dibuja las articulaciones y extremidades sobre el vídeo y da los ángulos de codo, hombro, rodilla y tronco.
+### Entrenamiento
+
+- **Precisión:** botes dentro de la diana, desvío a lo largo y a lo ancho. La diana la marca el entrenador en el mapa o, si no, es el punto donde más coloca el jugador.
+- **Mecánica al golpear:** velocidad y aceleración de la mano, codo, hombro, rodilla y tronco, con cuánto varían de un golpe a otro.
+- Golpes que se salen de su gesto habitual, con acceso directo al vídeo.
+- Velocidad de la bola, ritmo y altura sobre la red.
+- Comparación entre el principio y el final del entrenamiento.
+
+### Partido
+
+- **Cómo jugar contra cada jugador:** dónde falla más, qué evitar y qué suele hacer (saques, restos, direcciones).
+- Cada consejo dice con cuántas jugadas cuenta, si es claro o solo un indicio, y deja verlas seguidas en vídeo.
+- Marcador, sets, mapa de botes y datos técnicos.
+- Reconoce a cada jugador por el color de la ropa, también tras el cambio de campo, si la cámara está quieta y visten distinto.
+
+En los dos modos se ve la trayectoria de la bola sobre el vídeo, el mapa de botes en directo y el esqueleto del jugador.
 
 ## Cómo usarlo
 
@@ -37,7 +47,8 @@ Después abre `http://localhost:8000` en Chrome.
 - Las velocidades y los ángulos son aproximados, porque salen de una sola cámara.
 - A 25 o 30 fps se pierden botes y el ganador del punto es dudoso.
 - Con la cámara detrás de un jugador falla más que de lado.
-- No mide el efecto ni distingue derecha de revés.
+- No mide el efecto. Distinguir derecha de revés es experimental y solo se muestra en entrenamiento.
+- Los patrones de un partido necesitan unos 40 puntos como mínimo. Con partidos simulados de 80 puntos encuentra la mayoría de las debilidades reales y rara vez da por claro un patrón que no existe; con partidos reales completos está por comprobar.
 - Se ha probado en Chrome de ordenador. Falta comprobarlo en móviles y con más partidos reales.
 
 ## Ficheros
@@ -51,6 +62,8 @@ Después abre `http://localhost:8000` en Chrome.
 | `geom.js` | Encuentra la mesa, calcula la cámara y la física del vuelo |
 | `stab.js` | Compensa el movimiento de la cámara |
 | `rally.js` | Convierte la trayectoria en botes, golpes y puntos |
+| `gesto.js` | Mecánica de cada golpe a partir de la postura |
+| `tactica.js` | Patrones del rival y consejos |
 | `postura.js` | Detecta la postura de los jugadores |
 | `vision_bundle.mjs`, `vision_wasm_internal.*` | Librería MediaPipe Tasks Vision 0.10.21 |
 | `modelo-persona.txt`, `modelo-postura.txt` | Modelos de MediaPipe Pose, en base64 |

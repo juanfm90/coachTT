@@ -113,7 +113,8 @@ function analyse(D, quad) {                    // D: candidatas por fotograma + 
   const tracks = pickTracks(linkTracks(C, o), near, o), { arcs, ev } = buildEvents(tracks, cam, D.fps, ppm), points = buildPoints(arcs, ev, cam, D.fps, ppm); // ¿hay alguien en los dos extremos? se mira cuánto se mueve la imagen detrás de cada lado
   const zone = (a, b) => { const P = []; for (const X of [a, b]) for (const Y of [-.5, TW + .5]) for (const Z of [-.65, .75]) { const w = cam.P[2][0] * X + cam.P[2][1] * Y + cam.P[2][2] * Z + cam.P[2][3]; if (w > .35) P.push(proj(cam.P, [X, Y, Z])); } return P.length > 3 ? hull(P) : null; }, zI = zone(-1.5, -.12), zD = zone(TL + .12, TL + 1.5), tb = zone(0, TL); let nI = 0, nD = 0, solo = null;
   if (zI && zD) { for (const c of D.C) for (const z of c) { const i = inH(zI, z.x, z.y), d = inH(zD, z.x, z.y); if (i && !d) nI++; else if (d && !i) nD++; } const n = D.C.length; if (nI > 6 * nD && nI / n > 1.5) solo = 'I'; else if (nD > 6 * nI && nD / n > 1.5) solo = 'D'; }
-  const out = { solo, act: [nI / D.C.length, nD / D.C.length], points, loose: points.loose, arcs, ev, cam, ppm, tracks };
+  const parece = solo; if (D.modo === 'partido') solo = null;      // el modo lo elige el entrenador
+  const out = { solo, parece, act: [nI / D.C.length, nD / D.C.length], points, loose: points.loose, arcs, ev, cam, ppm, tracks };
   // con pocas imágenes por segundo la salida del bote apenas se ve: si faltan casi todos los botes, se busca golpe a golpe
   if (!solo && D.fps < 40) { const l = points.flatMap(p => p.shots), seen = l.filter(s => s.land && !s.guess).length; if (seen < l.length * .5 || !l.length) { const q = strokePoints(out, D, C, linkTracks(C, o)), n = q.flatMap(p => p.shots).filter(s => s.land && !s.guess).length; if (n >= seen) { out.points = q; out.loose = []; out.low = true; } } }
   // si juega solo y la bola vuelve, hay un panel (u otra pared) devolviéndola
@@ -211,3 +212,15 @@ function strokePoints(r, D, C, all) {          // de los golpes encontrados, los
     const l = g[g.length - 1], by = l.dir > 0 ? 'I' : 'D'; return { t0: Math.max(0, shots[0].t), t1: (l.out ? l.b : Math.max(l.b, l.tb)) / fps, server: shots[0].by, n: shots.length, win: l.out ? opp(by) : by, how: l.out ? 'fuera' : shots.length === 1 ? 'saque directo' : 'golpe ganador', sure: false, noServe: !sv, shots }; });
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { analyse });
+/* Quién está en cada lado en cada punto, por el color de la ropa. Pone p.f = 0 (como al principio) o 1 (han cambiado de campo).
+   Devuelve false si visten tan parecido que no se les distingue: entonces se deduce del marcador. */
+function whoIsWho(points, ropa) {
+  for (const p of points) delete p.f; if (!ropa?.length || points.length < 3) return false; const norm = h => { const s = h.reduce((a, b) => a + b, 0); return s > 60 ? h.map(v => v / s) : null; }, L1 = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / 2, avg = l => l[0].map((_, i) => l.reduce((s, h) => s + h[i], 0) / l.length);
+  const Q = points.map(p => { const w = ropa.filter(z => z[0] > p.t0 - 1.5 && z[0] < p.t1 + .4), h = k => w.length ? norm(Array.from({ length: 64 }, (_, i) => w.reduce((s, z) => s + z[k][i], 0))) : null; return { p, I: h(1), D: h(2) }; }), ok = Q.filter(q => q.I && q.D); if (ok.length < Math.max(3, points.length * .6)) return false;
+  let A = avg(ok.slice(0, 4).map(q => q.I)), B = avg(ok.slice(0, 4).map(q => q.D)), S = ok.map(() => 0); for (let it = 0; it < 5; it++) {
+    const c = ok.map(q => [L1(q.I, A) + L1(q.D, B), L1(q.I, B) + L1(q.D, A)]), V = [[c[0][0], c[0][1] + .4]], K = []; for (let i = 1; i < c.length; i++) { const o = [0, 1].map(s => { const a = V[i - 1][s], b = V[i - 1][1 - s] + .5; return a <= b ? [a, s] : [b, 1 - s]; }); V.push(o.map((z, s) => z[0] + c[i][s])); K.push(o.map(z => z[1])); }
+    let s = V.at(-1)[0] <= V.at(-1)[1] ? 0 : 1; S = [s]; for (let i = K.length - 1; i >= 0; i--) { s = K[i][s]; S.unshift(s); } const a = ok.map((q, i) => S[i] ? q.D : q.I), b = ok.map((q, i) => S[i] ? q.I : q.D); A = avg(a); B = avg(b); }
+  const mar = ok.map((q, i) => { const d = [L1(q.I, A) + L1(q.D, B), L1(q.I, B) + L1(q.D, A)]; return d[1 - S[i]] - d[S[i]]; }).sort((a, b) => a - b); if (globalThis.WHO) console.log('ropa', L1(A, B).toFixed(2), mar.map(v => v.toFixed(2)).join(' ')); if (L1(A, B) < .22 || mar[Math.floor(mar.length * .15)] < .08) return false;
+  const f0 = S[0]; ok.forEach((q, i) => q.p.f = S[i] ^ f0); points.forEach((p, i) => { if (p.f === undefined) p.f = points[i - 1]?.f ?? 0; }); return true;
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { whoIsWho });
