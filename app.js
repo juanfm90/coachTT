@@ -18,16 +18,26 @@ function save(r, paths) {
   chain[r.id] = (chain[r.id] || Promise.resolve()).then(async () => {
     if (paths) { const all = r.points.map(p => ({ s: p.shots.map(s => s.path || []), M: p.M })), n = Math.ceil(all.length / 12); for (let i = 0; i < n; i++) await db.doc(`rutas/${r.id}-${i}`).set({ r: r.id, i, j: JSON.stringify(all.slice(i * 12, i * 12 + 12)) }); r.rut = n; }
     await db.doc('analisis/' + r.id).set(noUndef(slim(r)));
-  }).catch(() => say('No se ha podido guardar este análisis. Revisa la conexión.'));
+  }).catch(() => say('No se ha podido guardar este análisis. Revisa la conexión o el espacio libre.'));
 }
 async function loadPaths(r) {
   if (!db || !r.rut || r.points.some(p => p.shots.some(s => s.path?.length))) return;
   try { for (let i = 0; i < r.rut; i++) { const d = await db.doc(`rutas/${r.id}-${i}`).get(); if (d.exists) JSON.parse(d.data().j).forEach((o, k) => { const p = r.points[i * 12 + k]; if (!p) return; if (o.M) p.M = o.M; (o.s || o).forEach((z, m) => { if (p.shots[m]) p.shots[m].path = z; }); }); } } catch {}
 }
+/* Fuera de claude.ai no hay base de datos: se guarda en este navegador (IndexedDB) con las mismas órdenes */
+async function localDb() {
+  const D = await new Promise((ok, no) => { const q = indexedDB.open('coachtt', 1); q.onupgradeneeded = () => q.result.createObjectStore('docs'); q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => no(q.error); });
+  const run = (mode, f) => new Promise((ok, no) => { const t = D.transaction('docs', mode), q = f(t.objectStore('docs')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); });
+  const doc = path => ({ set: v => run('readwrite', s => s.put(v, path)), delete: () => run('readwrite', s => s.delete(path)), get: async () => { const v = await run('readonly', s => s.get(path)); return { exists: v !== undefined, data: () => v }; } });
+  try { for (const r of JSON.parse(localStorage.getItem('ttv2') || '[]')) if (r?.id) await doc('analisis/' + r.id).set(r); localStorage.removeItem('ttv2'); } catch {}      // lo guardado con la primera versión
+  navigator.storage?.persist?.().catch(() => {});
+  return { doc, collection: n => ({ onSnapshot: (ok, no) => run('readonly', s => s.getAll(IDBKeyRange.bound(n + '/', n + '/\uffff'))).then(l => ok({ docs: l.map(v => ({ data: () => v })) })).catch(no) }) };
+}
+const localSave = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv;charset=utf-8' })); a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } };
 async function connect() {
   const use = n => window.claude?.use ? Promise.race([window.claude.use(n).catch(() => null), new Promise(r => setTimeout(r, 9000, null))]) : Promise.resolve(null);
-  use('downloads').then(x => { dl = x; if (S.view === 'res') draw(); }); use('sample').then(x => { ask = x; if (S.view === 'res') draw(); });
-  db = await use('db'); if (!db) { try { list.push(...JSON.parse(localStorage.getItem('ttv2') || '[]')); } catch {} ready = true; if (S.view === 'home') draw(); return; }
+  use('downloads').then(x => { dl = x || (window.claude?.use ? null : localSave); if (S.view === 'res') draw(); }); use('sample').then(x => { ask = x; if (S.view === 'res') draw(); });
+  db = await use('db') || (window.claude?.use ? null : await localDb().catch(() => null)); if (!db) { try { list.push(...JSON.parse(localStorage.getItem('ttv2') || '[]')); } catch {} ready = true; if (S.view === 'home') draw(); return; }
   setTimeout(() => { if (!ready) { ready = true; if (S.view === 'home') draw(); } }, 10000);
   db.collection('analisis').onSnapshot(q => { let hit = !ready; ready = true; q.docs.forEach(d => { const v = noUndef(d.data()); if (v?.id && Array.isArray(v.points) && !list.some(r => r.id === v.id)) { v.loose ||= []; list.push(v); hit = true; } }); if (hit && S.view === 'home') draw(); }, () => { ready = true; if (S.view === 'home') draw(); say('No se han podido cargar tus análisis. Recarga la página.'); });
 }

@@ -13,9 +13,11 @@ Todo se calcula en el navegador: **el vídeo no se sube a ningún sitio**.
 - Reconoce los entrenamientos de un solo jugador, también con panel de rebote.
 - **Mecánica del jugador:** dibuja las articulaciones y extremidades sobre el vídeo y da los ángulos de codo, hombro, rodilla y tronco.
 
-## Cómo probarlo
+## Cómo usarlo
 
-Es una web estática, sin instalación ni compilación, pero necesita un servidor: no funciona abriendo `index.html` directamente.
+Abre <https://juanfm90.github.io/coachTT/> en Chrome.
+
+Para probarlo en tu ordenador: es una web estática, sin instalación ni compilación, pero necesita un servidor: no funciona abriendo `index.html` directamente.
 
 ```bash
 python3 -m http.server 8000
@@ -55,11 +57,10 @@ Después abre `http://localhost:8000` en Chrome.
 
 ## Dentro y fuera de claude.ai
 
-La app nació como artefacto de claude.ai. En otra web cambian tres cosas:
+La app nació como artefacto de claude.ai. En otra web cambian dos cosas:
 
-- Los análisis se guardan solo en ese navegador y sin los trazos de la bola.
+- Los análisis se guardan solo en el navegador donde se hacen. Si se borran sus datos, se pierden.
 - No aparece el informe del entrenador escrito por Claude.
-- No aparecen las descargas que dependen de claude.ai.
 
 ## Privacidad
 
