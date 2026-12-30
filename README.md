@@ -22,7 +22,7 @@ Todo se calcula en el navegador: **el vídeo no se sube a ningún sitio**.
 - Marcador, sets, mapa de botes y datos técnicos.
 - Reconoce a cada jugador por el color de la ropa, también tras el cambio de campo, si la cámara está quieta y visten distinto.
 
-En los dos modos se ve la trayectoria de la bola sobre el vídeo, el mapa de botes en directo y el esqueleto del jugador. Al parar el vídeo aparece la velocidad de la bola en ese instante.
+En los dos modos se ve la trayectoria de la bola sobre el vídeo, el mapa de botes en directo y el esqueleto del jugador. Al parar el vídeo aparece la velocidad de la bola en ese instante, y con «Velocidad en directo» se ve también con el vídeo en marcha.
 
 ## Cómo usarlo
 
