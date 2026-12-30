@@ -123,7 +123,8 @@ function analyse(D, quad) {                    // D: candidatas por fotograma + 
   if (!solo && D.fps < 40) { const l = points.flatMap(p => p.shots), seen = l.filter(s => s.land && !s.guess).length; if (seen < l.length * .5 || !l.length) { const q = strokePoints(out, D, C, linkTracks(C, o)), n = q.flatMap(p => p.shots).filter(s => s.land && !s.guess).length; if (n >= seen) { out.points = q; out.loose = []; out.low = true; } } }
   // si juega solo y la bola vuelve, hay un panel (u otra pared) devolviéndola
   if (solo && points.some(p => p.shots.length >= 4)) panelCycle(out, D, solo);
-  if (solo && D.fps < 40) { const cnt = l => l.flatMap(p => p.shots).filter(s => s.land && !s.guess).length, q = strokePoints({ ...out, points: [] }, D, C, linkTracks(C, o), solo), a = cnt(out.points), b = cnt(q); if (b > a) { out.points = q; out.loose = []; const l = q.flatMap(p => p.shots).filter(s => s.by === solo); out.panel = q.some(p => p.shots.length >= 4) ? { ok: l.filter(s => s.land && !s.guess).length, tot: l.length } : undefined; } }
+  if (solo) { const cnt = l => l.flatMap(p => p.shots).filter(s => s.land && !s.guess).length, k = Math.max(1, Math.round(D.fps / 30)), th = l => k > 1 ? l.filter((_, i) => i % k === 0) : l, D2 = k > 1 ? { ...D, fps: D.fps / k, C: th(D.C), ts: D.ts && th(D.ts) } : D, C2 = th(C); C2.big = th(C.big);
+    const q = strokePoints({ ...out, points: [] }, D2, C2, linkTracks(C2, { ...o, fps: D2.fps }), solo), a = cnt(out.points), b = cnt(q); if (b > a) { out.points = q; out.loose = []; const l = q.flatMap(p => p.shots).filter(s => s.by === solo); out.panel = q.some(p => p.shots.length >= 4) ? { ok: l.filter(s => s.land && !s.guess).length, tot: l.length } : undefined; } }
   return out;
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { analyse });
@@ -226,21 +227,21 @@ function wholeStrokes(r, D, C, all, solo) {
     tip = null;
   }
   for (const h of S) if (!h.post) { const m = lm(res(h.P, true), h.s, 25), [X, Y] = m.p; h.edge = Math.max(-X, X - TL, -Y, Y - TW); if (h.edge > .06 && h.edge < 3) { h.out = true; h.s = m.p; h.tb = m.p[2]; } }      // sin bote visto: quizá se fue fuera
-  return { S, H, at };
+  return { S, H, at, res };
 }
 function strokePoints(r, D, C, all, solo) {          // de los golpes encontrados, los puntos
-  const { S, at } = wholeStrokes(r, D, C, all, solo), fps = D.fps, mid = TL / 2, opp = b => b === 'I' ? 'D' : 'I', G = []; let g = null;
+  const { S, at, res } = wholeStrokes(r, D, C, all, solo), fps = D.fps, mid = TL / 2, opp = b => b === 'I' ? 'D' : 'I', G = [], ck = chainFit(S, at, res, r.cam, fps, D.on, D.ts ? t => { let a = 0, b = D.ts.length - 1; while (b - a > 1) { const m = a + b >> 1; D.ts[m] <= t ? a = m : b = m; } return a + (t - D.ts[a]) / (D.ts[b] - D.ts[a]); } : t => t * fps - 1, solo); let g = null;
   for (const h of S) { if (g && (h.tb - g[g.length - 1].tb) / fps < (solo ? 1.3 : 1.7)) g.push(h); else G.push(g = [h]); }
   const serve = (h, back = 2, low = .06) => { for (let t = h.a + 2; t >= h.a - back; t -= .25) { const q = at(h.s, t); if (q[2] < low && (q[0] - mid) * h.dir < -.1 && q[0] > -.1 && q[0] < TL + .1) return true; } return false; };
   return G.filter(g => g.length > 1 || (serve(g[0], fps * .16, .09) && g[0].q > 5)).map(g => { const shots = [], sv = serve(g[0]), first = g[0].dir > 0 ? 'I' : 'D';
     if (!sv) shots.push({ by: opp(first), t: Math.max(0, g[0].a / fps - .5), land: null, path: [], hid: true });
     for (const h of g) { const by = h.dir > 0 ? 'I' : 'D', l = shots[shots.length - 1]; if (l && l.by === by) shots.push({ by: opp(by), t: ((l.tl || l.t) + h.a / fps) / 2, land: null, path: [], hid: true });
-      const q = at(h.s, h.a), o = { by, t: h.a / fps, land: [Math.max(0, Math.min(TL, h.s[0])), Math.max(0, Math.min(TW, h.s[1]))], tl: h.tb / fps, speed: Math.hypot(q[3], q[4], q[5]) * 3.6, path: [] }; if (solo && h.post) { let t = h.a; const e = h.dir > 0 ? 0 : TL; for (let k = 0; k < 40 && (at(h.s, t)[0] - e) * h.dir > 0; k++) t -= .25; o.speed = kmh(at(h.s, t)); }      // si empezó a verse tarde, se lleva hasta la línea de fondo de quien golpea
-      if (solo === by && h.P.length > 7 && h.post) o.mag = +h.s[8].toFixed(1); if (!h.post) { o.guess = true; if (h.out) { o.land = null; delete o.guess; delete o.tl; } }
-      for (let t = h.a; t < h.a + 200; t += 1) { const T = Math.min(t, h.out ? h.b : Math.max(h.b, h.tb)), [x, y] = proj(r.cam.P, at(h.s, T)); o.path.push(rp(T / fps, x, y, kmh(at(h.s, T)))); if (t < h.tb && t + 1 > h.tb && h.tb < h.b) { const [u, v] = proj(r.cam.P, at(h.s, h.tb)); for (const e of [0, 1e-3]) o.path.push(rp(h.tb / fps, u, v, kmh(at(h.s, h.tb + e)))); } if (T !== t || T >= (h.out ? h.b : Math.max(h.b, h.tb))) break; }
-      for (let t = h.a; t < h.tb; t += .2) { const z = at(h.s, t); if ((z[0] - mid) * h.dir >= 0) { const c = (z[2] - .1525) * 100; if (t > h.a) o.net = Math.max(0, c); break; } }
+      const T0 = h.hit ?? h.a, T1 = h.out ? h.b : Math.max(h.b, h.tb, h.end ?? 0), q = at(h.s, T0), o = { by, t: T0 / fps, land: [Math.max(0, Math.min(TL, h.s[0])), Math.max(0, Math.min(TW, h.s[1]))], tl: h.tb / fps, speed: Math.hypot(q[3], q[4], q[5]) * 3.6, path: [] }; if (h.hit !== undefined) o.hit = 1; else if (solo && h.post) { let t = h.a; const e = h.dir > 0 ? 0 : TL; for (let k = 0; k < 40 && (at(h.s, t)[0] - e) * h.dir > 0; k++) t -= .25; o.speed = kmh(at(h.s, t)); }      // si empezó a verse tarde, se lleva hasta la línea de fondo de quien golpea
+      if (h.hit === undefined && h.end === undefined && h.P.length < 7) o.apr = 1; if (solo === by && h.P.length > 7 && h.post) o.mag = +h.s[8].toFixed(1); if (!h.post) { o.guess = true; if (h.out) { o.land = null; delete o.guess; delete o.tl; } }
+      for (let t = T0; t < T0 + 200; t = Math.floor(t + 1 + 1e-9)) { const T = Math.min(t, T1), [x, y] = proj(r.cam.P, at(h.s, T)); o.path.push(rp(T / fps, x, y, kmh(at(h.s, T)))); if (t < h.tb && Math.floor(t + 1 + 1e-9) > h.tb && h.tb < T1) { const [u, v] = proj(r.cam.P, at(h.s, h.tb)); for (const e of [0, 1e-3]) o.path.push(rp(h.tb / fps, u, v, kmh(at(h.s, h.tb + e)))); } if (T >= T1) break; }
+      for (let t = T0; t < h.tb; t += .2) { const z = at(h.s, t); if ((z[0] - mid) * h.dir >= 0) { const c = (z[2] - .1525) * 100; if (t > T0) o.net = Math.max(0, c); break; } }
       shots.push(o); }
-    const l = g[g.length - 1], by = l.dir > 0 ? 'I' : 'D'; return { t0: Math.max(0, shots[0].t), t1: (l.out ? l.b : Math.max(l.b, l.tb)) / fps, server: shots[0].by, n: shots.length, win: l.out ? opp(by) : by, how: l.out ? 'fuera' : shots.length === 1 ? 'saque directo' : 'golpe ganador', sure: false, noServe: !sv, shots }; });
+    const l = g[g.length - 1], by = l.dir > 0 ? 'I' : 'D'; return { t0: Math.max(0, shots[0].t), t1: (l.out ? l.b : Math.max(l.b, l.tb, l.end ?? 0)) / fps, server: shots[0].by, n: shots.length, win: l.out ? opp(by) : by, how: l.out ? 'fuera' : shots.length === 1 ? 'saque directo' : 'golpe ganador', sure: false, noServe: !sv, shots }; });
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { analyse });
 /* Quién está en cada lado en cada punto, por el color de la ropa. Pone p.f = 0 (como al principio) o 1 (han cambiado de campo).

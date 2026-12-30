@@ -205,7 +205,7 @@ function paint(t) {
   const o = bolaEn(x, t); if (!o) return; const [bx, by] = V(o.x, o.y); c.strokeStyle = '#ff1f2d'; c.lineWidth = 2 * u; c.beginPath(); c.arc(bx, by, 9 * u, 0, 7); c.stroke();
   if (o.v && url && (paused || VD.on)) {        // velocidad junto a la bola: siempre con el vídeo parado y, si se activa, también en marcha
     const n = performance.now(); if (paused || VD.s !== o.s || n - VD.t > 110) { VD.v = Math.round(o.v); VD.t = n; VD.s = o.s; }      // en marcha cambia unas 9 veces por segundo, para que se pueda leer
-    const txt = VD.v + ' km/h', h = 27 * u; c.font = `700 ${16 * u}px system-ui, sans-serif`; const w = c.measureText(txt).width + 16 * u, X0 = bx + 16 * u + w > r.W ? bx - 16 * u - w : bx + 16 * u, Y0 = Math.max(4 * u, Math.min(r.H - h - 4 * u, by - 14 * u - h)); c.fillStyle = '#0a0e14e6'; c.beginPath(); c.roundRect ? c.roundRect(X0, Y0, w, h, 6 * u) : c.rect(X0, Y0, w, h); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(txt, X0 + 8 * u, Y0 + h / 2 + u); }
+    const txt = (o.s.apr ? '≈ ' : '') + VD.v + ' km/h', h = 27 * u; c.font = `700 ${16 * u}px system-ui, sans-serif`; const w = c.measureText(txt).width + 16 * u, X0 = bx + 16 * u + w > r.W ? bx - 16 * u - w : bx + 16 * u, Y0 = Math.max(4 * u, Math.min(r.H - h - 4 * u, by - 14 * u - h)); c.fillStyle = '#0a0e14e6'; c.beginPath(); c.roundRect ? c.roundRect(X0, Y0, w, h, 6 * u) : c.rect(X0, Y0, w, h); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(txt, X0 + 8 * u, Y0 + h / 2 + u); }
 }
 /* Dónde está la bola en un instante y a qué velocidad va (cuarto valor de la trayectoria) */
 function bolaEn(x, t) {
@@ -217,7 +217,7 @@ const velb = document.createElement('div'); velb.className = 'velb'; velb.innerH
 const vel = document.createElement('div'); vel.className = 'vel'; let VT = '';
 function velText(t) {
   const r = R(); if (!r?.points.length) return; let h; const viejo = !r.points.some(p => p.shots.some(s => s.path?.some(z => z[3]))); if (viejo) h = 'Este análisis es anterior a la medida de velocidad. Vuelve a analizar el vídeo para verla.'; else if (!video.paused) h = VD.on ? 'La velocidad sale junto a la bola. Para el vídeo para ver más datos del golpe.' : 'Para el vídeo para ver a qué velocidad va la bola, o activa la velocidad en directo.'; else {
-    const x = game(r).rows.find(z => t >= z.p.t0 - .3 && t <= z.p.t1 + .8), o = x && bolaEn(x, t); if (o?.v) { const L = o.s.path.filter(p => p[3]), b = o.s.land && !o.s.guess ? L.filter(p => p[0] <= o.s.tl + .0015).at(-1) : null, E = ent(r), q = E ? o.s.by === yo(r) ? 'Su golpe' : r.panel ? 'Vuelve del panel' : 'Le llega' : `Golpe del jugador ${x.P(o.s.by) + 1}`; h = `<b>${Math.round(o.v)} km/h</b> en este instante. ${q}: ${Math.round(L[0][3])} km/h al empezar a verse${b && b !== L[0] ? ` y ${Math.round(b[3])} al botar` : ''}.`; }
+    const x = game(r).rows.find(z => t >= z.p.t0 - .3 && t <= z.p.t1 + .8), o = x && bolaEn(x, t); if (o?.v) { const L = o.s.path.filter(p => p[3]), b = o.s.land && !o.s.guess ? L.filter(p => p[0] <= o.s.tl + .0015).at(-1) : null, E = ent(r), q = E ? o.s.by === yo(r) ? 'Su golpe' : r.panel ? 'Vuelve del panel' : 'Le llega' : `Golpe del jugador ${x.P(o.s.by) + 1}`; h = `<b>${Math.round(o.v)} km/h</b> en este instante. ${q}: ${Math.round(L[0][3])} km/h ${o.s.hit ? o.s.by !== yo(r) && E && r.panel ? 'al salir del panel' : 'al salir de la pala' : 'al empezar a verse'}${b && b !== L[0] ? ` y ${Math.round(b[3])} al botar` : ''}.${o.s.apr ? ' Pocas imágenes: es una estimación.' : ''}`; }
     else h = `${o ? 'Aquí no puedo calcular la velocidad de la bola.' : 'Aquí no veo la bola.'} <button class="link" data-do="bola">Ir a la siguiente</button>`; }
   if (h !== VT) { VT = h; vel.innerHTML = h; }
 }
@@ -360,7 +360,7 @@ function gesStart(r) {
   gesSay('Preparando el detector de postura (22 MB la primera vez)…', 0); GS.t0 = Date.now() + 2000; mecStart();
 }
 function gesDone(r) {
-  const L = gesShots(r), at = new Map(), cam = z => { if (!z.p.M?.length) return (t, p) => p; const C = camAt(z.p.M, z.s.t); return (t, p) => { const q = apply(inv(camAt(z.p.M, t)), p[0], p[1]); return apply(C, q[0], q[1]); }; }, o = gestures(MC.F, L.map(z => ({ by: z.s.by, t: z.s.t, z })), s => { if (!at.has(s.z)) at.set(s.z, cam(s.z)); return at.get(s.z); }, r.fijo);
+  const L = gesShots(r), at = new Map(), cam = z => { if (!z.p.M?.length) return (t, p) => p; const C = camAt(z.p.M, z.s.t); return (t, p) => { const q = apply(inv(camAt(z.p.M, t)), p[0], p[1]); return apply(C, q[0], q[1]); }; }, o = gestures(MC.F, L.map(z => ({ by: z.s.by, t: z.s.t, z, bola: z.s.hit && z.s.path?.[0] ? z.s.path[0].slice(1, 3) : null })), s => { if (!at.has(s.z)) at.set(s.z, cam(s.z)); return at.get(s.z); }, r.fijo);
   L.forEach((z, i) => { const g = o.out[i]; if (g?.v) z.s.g = g; else delete z.s.g; }); r.brazo = o.brazo; r.gest = 1; save(r); if (S.view === 'res' && S.id === r.id) draw(); }
       // si salta a otro punto, ese va primero
 

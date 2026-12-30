@@ -1,6 +1,14 @@
 // Lee el vídeo por trozos (MP4/MOV) y saca todos los fotogramas con el decodificador del móvil, sin subir nada.
 const fourcc = (d, i) => String.fromCharCode(d.getUint8(i), d.getUint8(i + 1), d.getUint8(i + 2), d.getUint8(i + 3));
 function boxes(d, a, b, type) { const out = []; while (a + 8 <= b) { let size = d.getUint32(a), head = 8; if (size === 1) { size = Number(d.getBigUint64(a + 8)); head = 16; } if (size < 8) break; if (!type || fourcc(d, a + 4) === type) out.push([a + head, Math.min(a + size, b), fourcc(d, a + 4)]); a += size; } return out; }
+function sampleTable(mv, stbl, ts) {           // dónde está y a qué hora va cada muestra de una pista
+  const sub = (p, t) => p && boxes(mv, p[0], p[1], t)[0], u = (b, i) => mv.getUint32(b[0] + 4 * i), box = t => sub(stbl, t), sz = box('stsz'), sc = box('stsc'), co = box('stco'), co64 = box('co64'), tt = box('stts'), ct = box('ctts'), ss = box('stss'), fixed = u(sz, 1), n = u(sz, 2); if (!n) return null;
+  const S = new Array(n); let s = 0, run = 0; for (let c = 0; c < u(co || co64, 1) && s < n; c++) { while (run + 1 < u(sc, 1) && u(sc, 2 + 3 * (run + 1)) <= c + 1) run++; let off = co ? u(co, 2 + c) : Number(mv.getBigUint64(co64[0] + 8 + 8 * c)); for (let k = u(sc, 3 + 3 * run); k-- && s < n; s++) { const z = fixed || u(sz, 3 + s); S[s] = { off, size: z, key: !ss, t: 0 }; off += z; } }
+  let t = 0, i = 0; for (let r = 0; r < u(tt, 1); r++) for (let k = u(tt, 2 + 2 * r), d = u(tt, 3 + 2 * r); k-- && i < n; i++) { S[i].t = t; t += d; } const dur = t / ts;
+  if (ct) { i = 0; for (let r = 0; r < u(ct, 1); r++) for (let k = u(ct, 2 + 2 * r), d = mv.getInt32(ct[0] + 12 + 8 * r); k-- && i < n; i++) S[i].t += d; }
+  const m0 = S.reduce((a, q) => Math.min(a, q.t), Infinity); for (const q of S) q.t = (q.t - m0) / ts; if (ss) for (let k = 0; k < u(ss, 1); k++) S[u(ss, 2 + k) - 1].key = true;
+  return { S, dur, m0: m0 / ts };
+}
 async function openMp4(file) {
   const get = async (a, b) => new DataView(await file.slice(a, b).arrayBuffer()); let pos = 0, mv = null;
   while (pos + 8 <= file.size) { const h = await get(pos, Math.min(pos + 16, file.size)); let size = h.getUint32(0); const type = fourcc(h, 4); if (size === 1) size = Number(h.getBigUint64(8)); if (size === 0) size = file.size - pos; if (size < 8) break; if (type === 'moov') { mv = await get(pos, pos + size); break; } pos += size; }
@@ -15,11 +23,7 @@ async function openMp4(file) {
     else if (cfg[2] === 'hvcC') { let c = mv.getUint32(cfg[0] + 2), r = 0; for (let i = 0; i < 32; i++) r = (r << 1 | (c >>> i & 1)) >>> 0; const k = []; for (let i = 6; i < 12; i++) k.push(by(i)); while (k.length && !k[k.length - 1]) k.pop(); codec = `hvc1.${['', 'A', 'B', 'C'][by(1) >> 6]}${by(1) & 31}.${r.toString(16)}.${by(1) & 32 ? 'H' : 'L'}${by(12)}` + k.map(x => '.' + x.toString(16)).join(''); }
     else if (cfg[2] === 'vpcC') { codec = `vp09.${String(by(4)).padStart(2, '0')}.${by(5)}.${String(by(6) >> 4).padStart(2, '0')}`; desc = undefined; }
     else { codec = `av01.${by(1) >> 5}.${String(by(1) & 31).padStart(2, '0')}${by(2) >> 7 ? 'H' : 'M'}.${by(2) & 64 ? '10' : '08'}`; desc = undefined; }
-    const box = t => sub(stbl, t), sz = box('stsz'), sc = box('stsc'), co = box('stco'), co64 = box('co64'), tt = box('stts'), ct = box('ctts'), ss = box('stss'), fixed = u(sz, 1), n = u(sz, 2); if (!n) return null;
-    const S = new Array(n); let s = 0, run = 0; for (let c = 0; c < u(co || co64, 1) && s < n; c++) { while (run + 1 < u(sc, 1) && u(sc, 2 + 3 * (run + 1)) <= c + 1) run++; let off = co ? u(co, 2 + c) : Number(mv.getBigUint64(co64[0] + 8 + 8 * c)); for (let k = u(sc, 3 + 3 * run); k-- && s < n; s++) { const z = fixed || u(sz, 3 + s); S[s] = { off, size: z, key: !ss, t: 0 }; off += z; } }
-    let t = 0, i = 0; for (let r = 0; r < u(tt, 1); r++) for (let k = u(tt, 2 + 2 * r), d = u(tt, 3 + 2 * r); k-- && i < n; i++) { S[i].t = t; t += d; } const dur = t / ts;
-    if (ct) { i = 0; for (let r = 0; r < u(ct, 1); r++) for (let k = u(ct, 2 + 2 * r), d = mv.getInt32(ct[0] + 12 + 8 * r); k-- && i < n; i++) S[i].t += d; }
-    const m0 = S.reduce((a, q) => Math.min(a, q.t), Infinity); for (const q of S) q.t = (q.t - m0) / ts; if (ss) for (let k = 0; k < u(ss, 1); k++) S[u(ss, 2 + k) - 1].key = true;
+    const Q = sampleTable(mv, stbl, ts); if (!Q) return null; const { S, dur } = Q, n = S.length;
     return { file, codec, desc, w, h, rot, S, dur, fps: n / dur };
   }
   return null;

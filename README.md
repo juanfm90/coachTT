@@ -12,6 +12,7 @@ Todo se calcula en el navegador: **el vídeo no se sube a ningún sitio**.
 - **Mecánica al golpear:** velocidad y aceleración de la mano, codo, hombro, rodilla y tronco, con cuánto varían de un golpe a otro.
 - Golpes que se salen de su gesto habitual, con acceso directo al vídeo.
 - Velocidad de la bola, ritmo y altura sobre la red.
+- La velocidad de cada golpe se ajusta con la bola que llega y la que sale, y con el sonido de la pala y del bote si el vídeo lo tiene.
 - Con panel de rebote sigue cada bola de ida y vuelta, también a 30 fps.
 - Comparación entre el principio y el final del entrenamiento.
 
@@ -45,7 +46,7 @@ Después abre `http://localhost:8000` en Chrome.
 
 ## Limitaciones
 
-- Las velocidades y los ángulos son aproximados, porque salen de una sola cámara. Con vídeo real, la velocidad de la bola puede desviarse un 10 o 15 %.
+- Las velocidades y los ángulos son aproximados, porque salen de una sola cámara. Con vídeo real, la velocidad de la bola puede desviarse alrededor de un 10 %.
 - A 25 o 30 fps se pierden botes y el ganador del punto es dudoso.
 - Con la cámara detrás de un jugador falla más que de lado.
 - No mide el efecto. Distinguir derecha de revés es experimental y solo se muestra en entrenamiento.
@@ -63,6 +64,8 @@ Después abre `http://localhost:8000` en Chrome.
 | `geom.js` | Encuentra la mesa, calcula la cámara y la física del vuelo |
 | `stab.js` | Compensa el movimiento de la cámara |
 | `rally.js` | Convierte la trayectoria en botes, golpes y puntos |
+| `cadena.js` | Enlaza cada golpe con el anterior para afinar velocidades |
+| `sonido.js` | Busca en el audio los golpes de pala, mesa y panel |
 | `gesto.js` | Mecánica de cada golpe a partir de la postura |
 | `tactica.js` | Patrones del rival y consejos |
 | `postura.js` | Detecta la postura de los jugadores |
