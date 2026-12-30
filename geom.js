@@ -123,7 +123,14 @@ function onPlane(P, u, v, z) { const A = [[P[0][0] - u * P[2][0], P[0][1] - u * 
 
 /* ---------- Vuelo en 3D: gravedad y aire conocidos, la cámara dice el resto ---------- */
 const G = 9.81, KD = .126;
-function fly(s, dt) { let [x, y, z, a, b, c] = s; const n = Math.max(1, Math.ceil(Math.abs(dt) / .01)), h = dt / n; for (let i = 0; i < n; i++) { const v = Math.hypot(a, b, c), ax = -KD * v * a, ay = -KD * v * b, az = -G - KD * v * c, a2 = a + ax * h / 2, b2 = b + ay * h / 2, c2 = c + az * h / 2, w = Math.hypot(a2, b2, c2); x += a2 * h; y += b2 * h; z += c2 * h; a -= KD * w * a2 * h; b -= KD * w * b2 * h; c += (-G - KD * w * c2) * h; } return [x, y, z, a, b, c]; }
+function flyS(s, dt, m) {                      // vuelo con gravedad, aire y, si se da, caída por efecto. Runge-Kutta: pocos pasos y sin saltos
+  let [x, y, z, a, b, c] = s; dt = Math.max(-3, Math.min(3, dt)); const n = Math.abs(dt) < .7 ? 3 : 14, h = dt / n; for (let i = 0; i < n; i++) {
+    let v = Math.sqrt(a * a + b * b + c * c), d = KD * v; const a1 = -d * a, b1 = -d * b, c1 = -G - m * v - d * c, p2 = a + a1 * h / 2, q2 = b + b1 * h / 2, r2 = c + c1 * h / 2;
+    v = Math.sqrt(p2 * p2 + q2 * q2 + r2 * r2); d = KD * v; const a2 = -d * p2, b2 = -d * q2, c2 = -G - m * v - d * r2, p3 = a + a2 * h / 2, q3 = b + b2 * h / 2, r3 = c + c2 * h / 2;
+    v = Math.sqrt(p3 * p3 + q3 * q3 + r3 * r3); d = KD * v; const a3 = -d * p3, b3 = -d * q3, c3 = -G - m * v - d * r3, p4 = a + a3 * h, q4 = b + b3 * h, r4 = c + c3 * h;
+    v = Math.sqrt(p4 * p4 + q4 * q4 + r4 * r4); d = KD * v; x += h / 6 * (a + 2 * p2 + 2 * p3 + p4); y += h / 6 * (b + 2 * q2 + 2 * q3 + q4); z += h / 6 * (c + 2 * r2 + 2 * r3 + r4);
+    a += h / 6 * (a1 + 2 * a2 + 2 * a3 - d * p4); b += h / 6 * (b1 + 2 * b2 + 2 * b3 - d * q4); c += h / 6 * (c1 + 2 * c2 + 2 * c3 - G - m * v - d * r4); } return [x, y, z, a, b, c]; }
+const fly = (s, dt) => flyS(s, dt, 0);
 function fitFlight(cam, pts, fps, anchors = []) {   // pts [{t,x,y}] en píxeles; anchors [{t,p:[x,y,z],w}] puntos 3D conocidos (botes)
   const P = cam.P, T = pts[0].t, n = pts.length, A = Array.from({ length: 6 }, () => Array(6).fill(0)), b = Array(6).fill(0); if (n < (anchors.length ? 3 : 5)) return null;
   const add = (r, y, w) => { for (let i = 0; i < 6; i++) { b[i] += w * r[i] * y; for (let j = 0; j < 6; j++) A[i][j] += w * r[i] * r[j]; } };

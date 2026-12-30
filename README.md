@@ -12,6 +12,7 @@ Todo se calcula en el navegador: **el vídeo no se sube a ningún sitio**.
 - **Mecánica al golpear:** velocidad y aceleración de la mano, codo, hombro, rodilla y tronco, con cuánto varían de un golpe a otro.
 - Golpes que se salen de su gesto habitual, con acceso directo al vídeo.
 - Velocidad de la bola, ritmo y altura sobre la red.
+- Con panel de rebote sigue cada bola de ida y vuelta, también a 30 fps.
 - Comparación entre el principio y el final del entrenamiento.
 
 ### Partido
@@ -21,7 +22,7 @@ Todo se calcula en el navegador: **el vídeo no se sube a ningún sitio**.
 - Marcador, sets, mapa de botes y datos técnicos.
 - Reconoce a cada jugador por el color de la ropa, también tras el cambio de campo, si la cámara está quieta y visten distinto.
 
-En los dos modos se ve la trayectoria de la bola sobre el vídeo, el mapa de botes en directo y el esqueleto del jugador.
+En los dos modos se ve la trayectoria de la bola sobre el vídeo, el mapa de botes en directo y el esqueleto del jugador. Al parar el vídeo aparece la velocidad de la bola en ese instante.
 
 ## Cómo usarlo
 
@@ -44,7 +45,7 @@ Después abre `http://localhost:8000` en Chrome.
 
 ## Limitaciones
 
-- Las velocidades y los ángulos son aproximados, porque salen de una sola cámara.
+- Las velocidades y los ángulos son aproximados, porque salen de una sola cámara. Con vídeo real, la velocidad de la bola puede desviarse un 10 o 15 %.
 - A 25 o 30 fps se pierden botes y el ganador del punto es dudoso.
 - Con la cámara detrás de un jugador falla más que de lado.
 - No mide el efecto. Distinguir derecha de revés es experimental y solo se muestra en entrenamiento.
