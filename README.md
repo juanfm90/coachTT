@@ -28,6 +28,10 @@ Se elige qué medir (velocidad, precisión o mecánica) y se puede cambiar despu
 
 En los dos modos se ve la trayectoria de la bola sobre el vídeo, el mapa de botes en directo y el esqueleto del jugador. Al parar el vídeo aparece la velocidad de la bola en ese instante, y con «Velocidad en directo» se ve también con el vídeo en marcha.
 
+## Descargar el vídeo
+
+Con el botón de la flecha se crea un MP4 con la trayectoria, la burbuja, la velocidad, la diana o el esqueleto dibujados encima. Puede ser entero, solo las series o puntos, o un trozo, a velocidad normal o a cámara lenta. Se crea en el propio móvil, copia el sonido original (a cámara lenta va sin él) y necesita un navegador con WebCodecs, como Chrome.
+
 ## Cómo usarlo
 
 Abre <https://juanfm90.github.io/coachTT/> en Chrome.
@@ -69,6 +73,7 @@ Después abre `http://localhost:8000` en Chrome.
 | `rally.js` | Convierte la trayectoria en botes, golpes y puntos |
 | `cadena.js` | Enlaza cada golpe con el anterior para afinar velocidades |
 | `sonido.js` | Busca en el audio los golpes de pala, mesa y panel |
+| `exporta.js` | Crea el MP4 con los dibujos encima |
 | `gesto.js` | Mecánica de cada golpe a partir de la postura |
 | `tactica.js` | Patrones del rival y consejos |
 | `postura.js` | Detecta la postura de los jugadores |

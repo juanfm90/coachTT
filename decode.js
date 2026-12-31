@@ -24,7 +24,7 @@ async function openMp4(file) {
     else if (cfg[2] === 'vpcC') { codec = `vp09.${String(by(4)).padStart(2, '0')}.${by(5)}.${String(by(6) >> 4).padStart(2, '0')}`; desc = undefined; }
     else { codec = `av01.${by(1) >> 5}.${String(by(1) & 31).padStart(2, '0')}${by(2) >> 7 ? 'H' : 'M'}.${by(2) & 64 ? '10' : '08'}`; desc = undefined; }
     const Q = sampleTable(mv, stbl, ts); if (!Q) return null; const { S, dur } = Q, n = S.length;
-    return { file, codec, desc, w, h, rot, S, dur, fps: n / dur };
+    return { file, codec, desc, w, h, rot, S, dur, m0: Q.m0, fps: n / dur };
   }
   return null;
 }

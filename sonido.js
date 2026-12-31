@@ -8,7 +8,7 @@ async function openSound(file) {
     let ch = mv.getUint16(e[0] + 16), rate = mv.getUint32(e[0] + 24) / 65536, desc = null, aot = 2;
     for (let i = e[0]; i < e[1] - 8 && !desc; i++) if (fourcc(mv, i) === 'esds') for (let k = i + 8; k < e[1] - 3; k++) if (mv.getUint8(k) === 4) {      // esds: se busca la configuración del descodificador (etiqueta 5)
       const len = q => { let n = 0, b; do { b = mv.getUint8(q++); n = n << 7 | b & 127; } while (b & 128); return [n, q]; }; let [, q] = len(k + 1); if (mv.getUint8(q) !== 0x40) continue; q += 13; if (mv.getUint8(q) !== 5) continue; const [n, d] = len(q + 1); desc = new Uint8Array(mv.buffer.slice(d, d + n)); break; }
-    if (!desc?.length) return null; aot = desc[0] >> 3; const Q = sampleTable(mv, stbl, ts); return Q && { file, codec: 'mp4a.40.' + aot, desc, ch: ch || 1, rate: rate || ts, S: Q.S, dur: Q.dur };
+    if (!desc?.length) return null; aot = desc[0] >> 3; const Q = sampleTable(mv, stbl, ts); return Q && { file, codec: 'mp4a.40.' + aot, desc, ch: ch || 1, rate: rate || ts, S: Q.S, dur: Q.dur, m0: Q.m0, entrada: new Uint8Array(mv.buffer.slice(e[0] - 8, e[1])) };
   } return null;
 }
 function onsetFinder(rate) {                   // energía entre 1,5 y 7 kHz cada 2 ms; un golpe es un salto brusco
