@@ -2,7 +2,9 @@ importScripts('vision.js', 'geom.js', 'rally.js', 'cadena.js', 'stab.js', 'decod
 function track(a, b) { const o = []; let l = -1; D.ts.forEach((t, i) => { if (t < a || t > b || t - l < .06) return; l = t; o.push([+t.toFixed(3), ...D.Ms[i].slice(0, 8).map((v, k) => +v.toPrecision(k > 5 ? 3 : 6))]); }); return o; }   // cómo se movía la cámara durante el punto
 globalThis.avisa = p => postMessage({ type: 'calcula', p });      // en un partido largo, los últimos cálculos tardan
 const send = r => postMessage({ type: 'fin', r });
-function result(quad) { const q = quad || D.quad; let r = q ? analyse(Object.assign(D, { modo }), q) : { points: [] }, ts = D.ts, T = f => { const i = Math.max(0, Math.min(ts.length - 1, f * D.fps)), a = Math.floor(i), b = Math.min(ts.length - 1, a + 1); return +(ts[a] + (ts[b] - ts[a]) * (i - a)).toFixed(3); };
+function result(quad) { let q = quad || D.quad, r = q ? analyse(Object.assign(D, { modo }), q) : { points: [] }; const da = r => r.points.reduce((n, p) => n + p.shots.length, 0) + (r.loose || []).length;
+  if (!quad && !D.L && D.otras && da(r) < 3) for (const z of D.otras) { const s = analyse(D, z); if (da(s) > da(r) + 2) { r = s; q = z; } }      // sin bola, quizá la mesa era otra
+  const ts = D.ts, T = f => { const i = Math.max(0, Math.min(ts.length - 1, f * D.fps)), a = Math.floor(i), b = Math.min(ts.length - 1, a + 1); return +(ts[a] + (ts[b] - ts[a]) * (i - a)).toFixed(3); };
   const fixT = l => { for (const s of l) { s.t = T(s.t); if (s.tl) s.tl = T(s.tl); for (const z of s.path) z[0] = T(z[0]); } }; for (const p of r.points) { p.t0 = T(p.t0); p.t1 = T(p.t1); fixT(p.shots); if (D.Ms) p.M = track(p.t0 - 1, p.t1 + 1.2); } fixT(r.loose || []);
   const cc = r.cam && r.cam.C, side = cc ? Math.abs(cc[0] - TL / 2) / Math.max(.3, Math.min(Math.abs(cc[1]), Math.abs(cc[1] - TW))) : 0;
   let saques, malaMesa = false; if (D.L) { const cam = r.cam || null; saques = findTosses({ ...D.L, W: D.W, H: D.H, on: D.on }, cam); const mal = saques.mesa === false && !quad; delete saques.mesa; if (mal) { r = { points: [] }; malaMesa = true; }      // la caída de la bola dice que eso no era la mesa
