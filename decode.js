@@ -126,7 +126,7 @@ async function decodeRun(v, conf, sale, stopped, cae) {
     mal = hecho > antes + 2e6 ? 1 : mal + 1; if (mal > 4) throw fail; cae?.(fail); await zz(400 * mal); if (stopped()) return true;
   }
 }
-const lento = col => col.len ? { C: col.len.C, ts: col.len.ts, fps: col.len.fps } : undefined;
+const lento = col => col.len ? { C: col.len.C, ts: col.len.ts, filo: col.len.filo, fps: col.len.fps } : undefined;
 async function analyseMp4(v, post, stopped, saque) {
   const conf = { codec: v.codec, codedWidth: v.w, codedHeight: v.h, description: v.desc, optimizeForLatency: false }; if (typeof VideoDecoder === 'undefined' || !(await VideoDecoder.isConfigSupported(conf).catch(() => ({}))).supported) { post({ type: 'motivo', t: typeof VideoDecoder === 'undefined' ? 'este navegador no sabe leer vídeos imagen a imagen' : `este navegador no sabe leer el formato ${v.codec}` }); return null; }
   const P = painter(v.w, v.h, v.rot), keys = v.S.map((s, i) => s.key ? i : -1).filter(i => i >= 0), shots = [], when = []; let fail = null;
