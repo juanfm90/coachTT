@@ -8,7 +8,7 @@ async function openSound(file) {
     let ch = mv.getUint16(e[0] + 16), rate = mv.getUint32(e[0] + 24) / 65536, desc = null, aot = 2;
     for (let i = e[0]; i < e[1] - 8 && !desc; i++) if (fourcc(mv, i) === 'esds') for (let k = i + 8; k < e[1] - 3; k++) if (mv.getUint8(k) === 4) {      // esds: se busca la configuración del descodificador (etiqueta 5)
       const len = q => { let n = 0, b; do { b = mv.getUint8(q++); n = n << 7 | b & 127; } while (b & 128); return [n, q]; }; let [, q] = len(k + 1); if (mv.getUint8(q) !== 0x40) continue; q += 13; if (mv.getUint8(q) !== 5) continue; const [n, d] = len(q + 1); desc = new Uint8Array(mv.buffer.slice(d, d + n)); break; }
-    if (!desc?.length) return null; aot = desc[0] >> 3; const Q = sampleTable(mv, stbl, ts); return Q && { file, codec: 'mp4a.40.' + aot, desc, ch: ch || 1, rate: rate || ts, S: Q.S, dur: Q.dur, m0: Q.m0, entrada: new Uint8Array(mv.buffer.slice(e[0] - 8, e[1])) };
+    if (!desc?.length) return null; aot = desc[0] >> 3; const Q = sampleTable(mv, stbl, ts) || await fragSamples(file, mv, trak, ts); return Q && { file, codec: 'mp4a.40.' + aot, desc, ch: ch || 1, rate: rate || ts, S: Q.S, dur: Q.dur, m0: Q.m0, entrada: new Uint8Array(mv.buffer.slice(e[0] - 8, e[1])) };
   } return null;
 }
 function onsetFinder(rate) {                   // energía entre 1,5 y 7 kHz cada 2 ms; un golpe es un salto brusco
@@ -19,7 +19,7 @@ function onsetFinder(rate) {                   // energía entre 1,5 y 7 kHz cad
 }
 async function soundHits(file, stopped = () => false) {
   try {
-    if (typeof AudioDecoder === 'undefined') return null; const a = await openSound(file); if (!a) return null; const conf = { codec: a.codec, description: a.desc, sampleRate: a.rate, numberOfChannels: a.ch }; if (!(await AudioDecoder.isConfigSupported(conf).catch(() => ({}))).supported) return null;
+    if (typeof AudioDecoder === 'undefined') return null; const a = await openSound(file) || await openWebm(file, 2).catch(() => null); if (!a) return null; const conf = { codec: a.codec, ...(a.desc ? { description: a.desc } : {}), sampleRate: a.rate, numberOfChannels: a.ch }; if (!(await AudioDecoder.isConfigSupported(conf).catch(() => ({}))).supported) return null;
     let fin = null, fail = null, buf = null, mix = null; const dec = new AudioDecoder({ error: e => fail = e, output: d => { try { const n = d.numberOfFrames; fin ||= onsetFinder(d.sampleRate); if (!mix || mix.length < n) { mix = new Float32Array(n); buf = new Float32Array(n); } mix.fill(0); const C = Math.min(2, d.numberOfChannels); for (let c = 0; c < C; c++) { d.copyTo(buf.subarray(0, n), { planeIndex: c, format: 'f32-planar' }); for (let i = 0; i < n; i++) mix[i] += buf[i] / C; } fin.push(mix.subarray(0, n), d.timestamp / 1e6); } catch (e) { fail = e; } d.close(); } }); dec.configure(conf);
     for (let i = 0; i < a.S.length && !fail; i += 200) { if (stopped()) { dec.close(); return null; } const D = await readSamples(a, i, Math.min(a.S.length, i + 200)); D.forEach((x, k) => { if (!fail) dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(a.S[i + k].t * 1e6), data: x })); }); while (dec.decodeQueueSize > 100 && !fail) await new Promise(r => setTimeout(r, 3)); }
     if (!fail) await dec.flush(); if (dec.state !== 'closed') dec.close(); return fail || !fin ? null : fin.done();      // si el audio está dañado, se sigue sin él

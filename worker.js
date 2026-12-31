@@ -10,5 +10,7 @@ onmessage = async e => { const m = e.data; if (m.modo) modo = m.modo;
   if (m.type === 'para') { stop = true; return; }
   if (m.type === 'mesa') { if (D) { D.quad = m.quad; send(result(m.quad)); } return; }
   if (m.type === 'modo') { if (D) send(result()); return; }
-  if (m.type === 'datos') { D = m.D; return send(result()); }
-  try { stop = false; const v = await openMp4(m.file), r = v && await analyseMp4(v, x => postMessage(x, x.bg ? [x.bg.buffer] : []), () => stop); if (!r) return postMessage({ type: 'planb' }); if (r.stop) return; D = r; D.on = await soundHits(m.file, () => stop); postMessage({ type: 'calcula' }); send(result()); } catch (err) { postMessage({ type: 'planb', err: String(err && err.message || err) }); } };
+  if (m.type === 'datos') { return calcula(async () => null, m.D); }
+  let r, err; try { stop = false; const v = await openMp4(m.file); if (v) r = await analyseMp4(v, x => { if (x.type === 'motivo') err = x.t; else postMessage(x, x.bg ? [x.bg.buffer] : []); }, () => stop); else err = 'no reconozco este tipo de fichero'; } catch (e) { r = null; err = String(e?.message || e); }
+  if (r?.stop) return; if (!r) return postMessage({ type: 'planb', err }); calcula(() => soundHits(m.file, () => stop), r); };
+async function calcula(oye, r) { try { D = r; D.on = await oye(); postMessage({ type: 'calcula' }); send(result()); } catch (e) { postMessage({ type: 'error', err: String(e?.message || e) }); } }

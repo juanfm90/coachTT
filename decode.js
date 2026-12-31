@@ -9,7 +9,42 @@ function sampleTable(mv, stbl, ts) {           // dónde está y a qué hora va 
   const m0 = S.reduce((a, q) => Math.min(a, q.t), Infinity); for (const q of S) q.t = (q.t - m0) / ts; if (ss) for (let k = 0; k < u(ss, 1); k++) S[u(ss, 2 + k) - 1].key = true;
   return { S, dur, m0: m0 / ts };
 }
+/* MP4 troceado (descargas de internet, grabadores de pantalla): las muestras no están en el índice, sino repartidas en trozos «moof» */
+async function fragSamples(file, mv, trak, ts) {
+  const id = mv.getUint32(boxes(mv, trak[0], trak[1], 'tkhd')[0][0] + (mv.getUint8(boxes(mv, trak[0], trak[1], 'tkhd')[0][0]) ? 20 : 12)), mvex = boxes(mv, 8, mv.byteLength, 'mvex')[0]; if (!mvex) return null; const tx = boxes(mv, mvex[0], mvex[1], 'trex').find(b => mv.getUint32(b[0] + 4) === id), def = tx ? [mv.getUint32(tx[0] + 12), mv.getUint32(tx[0] + 16), mv.getUint32(tx[0] + 20)] : [0, 0, 0];
+  const S = []; let pos = 0, T = 0; while (pos + 8 <= file.size) {
+    const h = new DataView(await file.slice(pos, pos + 16).arrayBuffer()); let size = h.getUint32(0); const type = fourcc(h, 4); if (size === 1) size = Number(h.getBigUint64(8)); if (size === 0) size = file.size - pos; if (size < 8) break;
+    if (type === 'moof') { const d = new DataView(await file.slice(pos, pos + size).arrayBuffer()); let fin = pos; for (const tf of boxes(d, 8, d.byteLength, 'traf')) {
+      const u = i => d.getUint32(i), hd = boxes(d, tf[0], tf[1], 'tfhd')[0]; if (!hd) continue; const fl = u(hd[0]) & 0xffffff; let p = hd[0] + 8, base = fl & 0x20000 ? pos : fin, [dur, siz, flg] = def; if (fl & 1) { base = Number(d.getBigUint64(p)); p += 8; } if (fl & 2) p += 4; if (fl & 8) { dur = u(p); p += 4; } if (fl & 16) { siz = u(p); p += 4; } if (fl & 32) flg = u(p); const mia = u(hd[0] + 4) === id;
+      const dt = boxes(d, tf[0], tf[1], 'tfdt')[0]; if (dt && mia) T = d.getUint8(dt[0]) ? Number(d.getBigUint64(dt[0] + 4)) : u(dt[0] + 4); let off = base;
+      for (const tr of boxes(d, tf[0], tf[1], 'trun')) { const f = u(tr[0]) & 0xffffff, n = u(tr[0] + 4); let q = tr[0] + 8, uno = null; if (f & 1) { off = base + d.getInt32(q); q += 4; } if (f & 4) { uno = u(q); q += 4; }
+        for (let i = 0; i < n; i++) { let a = dur, z = siz, g = i === 0 && uno !== null ? uno : flg, c = 0; if (f & 256) { a = u(q); q += 4; } if (f & 512) { z = u(q); q += 4; } if (f & 1024) { g = u(q); q += 4; } if (f & 2048) { c = d.getInt32(q); q += 4; } if (mia) { S.push({ off, size: z, key: !(g >>> 16 & 1), t: T + c }); T += a; } off += z; } }
+      fin = off; } }
+    pos += size; }
+  if (!S.length) return null; S[0].key = true; const m0 = S.reduce((a, q) => Math.min(a, q.t), Infinity); for (const q of S) q.t = (q.t - m0) / ts; return { S, dur: (T - m0) / ts, m0: m0 / ts };
+}
+/* WebM y MKV (lo que suelen dar los descargadores de YouTube): se recorre el fichero apuntando dónde está cada fotograma */
+async function openWebm(file, que = 1) {
+  const DENTRO = new Set([0x18538067, 0x1F43B675, 0x1654AE6B, 0xAE, 0xE0, 0xE1, 0xA0, 0x1549A966]), VENT = 4 << 20; let w0 = 0, w = new Uint8Array(0), pos = 0, scale = 1e6, ct = 0, last = null; const TR = [];
+  const need = async (p, n) => { if (p < w0 || p + n > w0 + w.length) { w0 = p; w = new Uint8Array(await file.slice(p, p + Math.max(n, VENT)).arrayBuffer()); } return w.subarray(p - w0, Math.min(w.length, p - w0 + n)); };
+  while (pos < file.size - 2) {
+    const h = await need(pos, 20); let l = 1; while (l < 5 && !(h[0] & 0x100 >> l)) l++; if (l > 4) break; let id = 0; for (let i = 0; i < l; i++) id = id * 256 + h[i];
+    let k = 1; while (k < 9 && !(h[l] & 0x100 >> k)) k++; if (k > 8) break; let size = h[l] & (0xff >> k), llena = size === (0xff >> k); for (let i = 1; i < k; i++) { size = size * 256 + h[l + i]; if (h[l + i] !== 255) llena = false; } pos += l + k;
+    if (id === 0xAE) TR.push({ S: [] }); const tr = TR.at(-1); if (DENTRO.has(id)) continue; if (llena) break;
+    if (id === 0xA3 || id === 0xA1) { const b = await need(pos, 12); let n = 1; while (n < 5 && !(b[0] & 0x100 >> n)) n++; let num = b[0] & (0xff >> n); for (let i = 1; i < n; i++) num = num * 256 + b[i]; const t = TR.find(z => z.num === num); last = null; if (t) t.S.push(last = { off: pos + n + 3, size: size - n - 3, key: id === 0xA1 || !!(b[n + 2] & 128), t: (ct + ((b[n] << 8 | b[n + 1]) << 16 >> 16)) * scale / 1e9 }); }
+    else if (id === 0xFB) { if (last) last.key = false; }
+    else if ([0x2AD7B1, 0xD7, 0x83, 0x86, 0x63A2, 0xB0, 0xBA, 0x9F, 0xB5, 0xE7].includes(id) && size < 1e6) { const b = (await need(pos, size)).slice(), n = b.reduce((a, v) => a * 256 + v, 0), dv = new DataView(b.buffer);
+      if (id === 0x2AD7B1) scale = n; else if (id === 0xE7) ct = n; else if (tr) { if (id === 0xD7) tr.num = n; else if (id === 0x83) tr.tipo = n; else if (id === 0x86) tr.id = String.fromCharCode(...b).replace(/\0+$/, ''); else if (id === 0x63A2) tr.priv = b; else if (id === 0xB0) tr.w = n; else if (id === 0xBA) tr.h = n; else if (id === 0x9F) tr.ch = n; else tr.rate = size === 8 ? dv.getFloat64(0) : dv.getFloat32(0); } }
+    pos += size; }
+  const t = TR.find(z => z.tipo === que && z.S.length > 2); if (!t) return null; const p = t.priv, S = t.S, hx = n => n.toString(16).padStart(2, '0'); let codec, desc; const m0 = S.reduce((a, q) => Math.min(a, q.t), Infinity); let fin = 0; for (const q of S) { q.t -= m0; fin = Math.max(fin, q.t); } S[0].key = true; const dur = fin + fin / Math.max(1, S.length - 1);
+  if (que === 2) { if (t.id === 'A_OPUS') codec = 'opus'; else if (/^A_AAC/.test(t.id) && p) codec = 'mp4a.40.' + (p[0] >> 3); else return null; return { file, codec, desc: p, ch: t.ch || 2, rate: t.id === 'A_OPUS' ? 48000 : t.rate || 48000, S, dur, m0 }; }
+  if (t.id === 'V_VP9') codec = 'vp09.00.51.08'; else if (t.id === 'V_VP8') codec = 'vp8'; else if (t.id === 'V_AV1') codec = p ? av1Name(i => p[i]) : 'av01.0.09M.08'; else if (t.id === 'V_MPEG4/ISO/AVC' && p) { codec = 'avc1.' + hx(p[1]) + hx(p[2]) + hx(p[3]); desc = p; } else if (t.id === 'V_MPEGH/ISO/HEVC' && p) { codec = hevcName(i => p[i]); desc = p; } else return null;
+  return { file, codec, desc, w: t.w, h: t.h, rot: 0, S, dur, m0, fps: S.length / dur };
+}
+const av1Name = by => `av01.${by(1) >> 5}.${String(by(1) & 31).padStart(2, '0')}${by(2) >> 7 ? 'H' : 'M'}.${by(2) & 64 ? '10' : '08'}`;
+function hevcName(by) { let c = (by(2) << 24 | by(3) << 16 | by(4) << 8 | by(5)) >>> 0, r = 0; for (let i = 0; i < 32; i++) r = (r << 1 | (c >>> i & 1)) >>> 0; const k = []; for (let i = 6; i < 12; i++) k.push(by(i)); while (k.length && !k[k.length - 1]) k.pop(); return `hvc1.${['', 'A', 'B', 'C'][by(1) >> 6]}${by(1) & 31}.${r.toString(16)}.${by(1) & 32 ? 'H' : 'L'}${by(12)}` + k.map(x => '.' + x.toString(16)).join(''); }
 async function openMp4(file) {
+  if (file.size > 40 && new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0) === 0x1A45DFA3) return openWebm(file);
   const get = async (a, b) => new DataView(await file.slice(a, b).arrayBuffer()); let pos = 0, mv = null;
   while (pos + 8 <= file.size) { const h = await get(pos, Math.min(pos + 16, file.size)); let size = h.getUint32(0); const type = fourcc(h, 4); if (size === 1) size = Number(h.getBigUint64(8)); if (size === 0) size = file.size - pos; if (size < 8) break; if (type === 'moov') { mv = await get(pos, pos + size); break; } pos += size; }
   if (!mv) return null;
@@ -20,10 +55,10 @@ async function openMp4(file) {
     const stsd = sub(stbl, 'stsd'), e = boxes(mv, stsd[0] + 8, stsd[1])[0], w = mv.getUint16(e[0] + 24), h = mv.getUint16(e[0] + 26), cfg = boxes(mv, e[0] + 78, e[1]).find(b => /avcC|hvcC|vpcC|av1C/.test(b[2])); if (!cfg) return null;
     const by = i => mv.getUint8(cfg[0] + i), hx = n => n.toString(16).padStart(2, '0'); let codec, desc = new Uint8Array(mv.buffer.slice(cfg[0], cfg[1]));
     if (cfg[2] === 'avcC') codec = 'avc1.' + hx(by(1)) + hx(by(2)) + hx(by(3));
-    else if (cfg[2] === 'hvcC') { let c = mv.getUint32(cfg[0] + 2), r = 0; for (let i = 0; i < 32; i++) r = (r << 1 | (c >>> i & 1)) >>> 0; const k = []; for (let i = 6; i < 12; i++) k.push(by(i)); while (k.length && !k[k.length - 1]) k.pop(); codec = `hvc1.${['', 'A', 'B', 'C'][by(1) >> 6]}${by(1) & 31}.${r.toString(16)}.${by(1) & 32 ? 'H' : 'L'}${by(12)}` + k.map(x => '.' + x.toString(16)).join(''); }
+    else if (cfg[2] === 'hvcC') codec = hevcName(by);
     else if (cfg[2] === 'vpcC') { codec = `vp09.${String(by(4)).padStart(2, '0')}.${by(5)}.${String(by(6) >> 4).padStart(2, '0')}`; desc = undefined; }
-    else { codec = `av01.${by(1) >> 5}.${String(by(1) & 31).padStart(2, '0')}${by(2) >> 7 ? 'H' : 'M'}.${by(2) & 64 ? '10' : '08'}`; desc = undefined; }
-    const Q = sampleTable(mv, stbl, ts); if (!Q) return null; const { S, dur } = Q, n = S.length;
+    else { codec = av1Name(by); desc = undefined; }
+    const Q = sampleTable(mv, stbl, ts) || await fragSamples(file, mv, trak, ts); if (!Q) return null; const { S, dur } = Q, n = S.length;
     return { file, codec, desc, w, h, rot, S, dur, m0: Q.m0, fps: n / dur };
   }
   return null;
@@ -66,23 +101,42 @@ function collector(W, H, fps, bgGray, plan) {
   return { C, ts, push(rgba, t) { const g = toGray(rgba); let d = 0, m = 0; for (let y = 6; y < H; y += 12) for (let x = 6; x < W; x += 12) { m++; if (Math.abs(g[y * W + x] - bgGray[y * W + x]) > 34) d++; } const cut = d / m > .42; n++; if (cut) other++; ring.push({ g, rgba, t, cut }); if (ring.length > 2 * k + 1) ring.shift(); if (ring.length === 2 * k + 1) { const q = ring[k]; C.push(ring.some(z => z.cut) ? [] : find(ring[0].g, q.g, ring[2 * k].g, q.rgba).map(tidy)); ts.push(q.t); } }, stats: () => ({ other: other / Math.max(1, n) }) };
 }
 const tidy = z => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), n: +z.n.toFixed(1), w: Math.round(z.w), long: +z.long.toFixed(1), wide: +z.wide.toFixed(1), ang: +z.ang.toFixed(2), c: +z.c.toFixed(2), c0: +(z.c0 ?? z.c).toFixed(2) });
+/* Descodifica a partir de una muestra clave. En el móvil el descodificador puede caerse (otra app lo pide, poca memoria, demasiados a la vez):
+   se abre otro y se sigue desde la última imagen buena, y si insiste se prueba sin aceleración. Solo se rinde si no avanza. */
+async function decodeRun(v, conf, sale, stopped, cae) {
+  const S = v.S, soft = { ...conf, hardwareAcceleration: 'prefer-software' }, haySoft = (await VideoDecoder.isConfigSupported(soft).catch(() => ({}))).supported, zz = ms => new Promise(r => setTimeout(r, ms)); let hecho = -1, mal = 0, roto = null;
+  for (;;) {
+    let a = 0; if (hecho >= 0) for (let k = 0; k < S.length; k++) if (S[k].key && Math.round(S[k].t * 1e6) <= hecho) a = k; const antes = hecho; let fail = null, dec = null;
+    try {
+      dec = new VideoDecoder({ output: f => { const t = f.timestamp; if (t > hecho && !roto) { hecho = t; try { sale(f); } catch (e) { roto = e; } } f.close(); }, error: e => fail = e }); dec.configure(mal > 1 && haySoft ? soft : conf);
+      for (; a < S.length && !fail; a += 40) { const d = await readSamples(v, a, Math.min(S.length, a + 40)); for (let j = 0; j < d.length && !fail; j++) {
+        let quieto = 0, h = hecho, t = performance.now(); while (dec.decodeQueueSize > 12 && !fail) { await zz(3); const n = performance.now(); quieto += Math.min(40, n - t); t = n; if (hecho !== h) { h = hecho; quieto = 0; } if (quieto > 15000) fail = new Error('el descodificador se ha quedado parado'); if (stopped()) break; }
+        if (stopped()) { if (dec.state !== 'closed') dec.close(); return true; } if (roto) throw roto; if (!fail) dec.decode(new EncodedVideoChunk({ type: S[a + j].key ? 'key' : 'delta', timestamp: Math.round(S[a + j].t * 1e6), data: d[j] })); } }
+      if (!fail) await dec.flush();
+    } catch (e) { fail ||= e; }
+    if (dec && dec.state !== 'closed') dec.close(); if (roto) throw roto; if (!fail) return false;
+    mal = hecho > antes + 2e6 ? 1 : mal + 1; if (mal > 4) throw fail; cae?.(fail); await zz(400 * mal); if (stopped()) return true;
+  }
+}
 async function analyseMp4(v, post, stopped) {
-  const conf = { codec: v.codec, codedWidth: v.w, codedHeight: v.h, description: v.desc, optimizeForLatency: false }; if (typeof VideoDecoder === 'undefined' || !(await VideoDecoder.isConfigSupported(conf).catch(() => ({}))).supported) return null;
+  const conf = { codec: v.codec, codedWidth: v.w, codedHeight: v.h, description: v.desc, optimizeForLatency: false }; if (typeof VideoDecoder === 'undefined' || !(await VideoDecoder.isConfigSupported(conf).catch(() => ({}))).supported) { post({ type: 'motivo', t: typeof VideoDecoder === 'undefined' ? 'este navegador no sabe leer vídeos imagen a imagen' : `este navegador no sabe leer el formato ${v.codec}` }); return null; }
   const P = painter(v.w, v.h, v.rot), keys = v.S.map((s, i) => s.key ? i : -1).filter(i => i >= 0), shots = [], when = []; let fail = null;
-  let dec = new VideoDecoder({ output: f => { shots.push(P.read(f).slice()); when.push(v.S[f.timestamp].t); f.close(); }, error: e => fail = e }); dec.configure(conf);
   const at = [...new Set([.06, .17, .28, .39, .5, .61, .72, .83, .94].map(q => keys.reduce((a, k) => Math.abs(v.S[k].t - q * v.dur) < Math.abs(v.S[a].t - q * v.dur) ? k : a, keys[0])))];
-  if (at.length < 4) { const st = Math.max(1, Math.floor(Math.min(v.S.length, 900) / 9)); let c = 0; dec.close(); dec = new VideoDecoder({ output: f => { if (c++ % st === 0) { shots.push(P.read(f).slice()); when.push(f.timestamp / 1e6); } f.close(); }, error: e => fail = e }); dec.configure(conf); const n = Math.min(v.S.length, 900); for (let a = 0; a < n; a += 60) { const d = await readSamples(v, a, Math.min(n, a + 60)); d.forEach((x, i) => dec.decode(new EncodedVideoChunk({ type: v.S[a + i].key ? 'key' : 'delta', timestamp: Math.round(v.S[a + i].t * 1e6), data: x }))); while (dec.decodeQueueSize > 20 && !fail) await new Promise(r => setTimeout(r, 4)); } }
-  else for (const k of at) { const [d] = await readSamples(v, k, k + 1); dec.decode(new EncodedVideoChunk({ type: 'key', timestamp: k, data: d })); }
-  await dec.flush().catch(e => fail = e); dec.close(); if (!shots.length) throw fail || new Error('sin imagen');
+  for (let vez = 0; vez < 4 && !shots.length; vez++) {      // unas cuantas imágenes repartidas, para encontrar la mesa
+    fail = null; if (vez) await new Promise(r => setTimeout(r, 400 * vez)); if (stopped()) return { stop: 1 }; let dec = null; const pocas = at.length < 4 || vez > 1, st = Math.max(1, Math.floor(Math.min(v.S.length, 900) / 9)); let c = 0;
+    try { dec = new VideoDecoder({ output: f => { if (!pocas || c++ % st === 0) { shots.push(P.read(f).slice()); when.push(f.timestamp / 1e6); } f.close(); }, error: e => fail = e }); dec.configure(vez === 3 ? { ...conf, hardwareAcceleration: 'prefer-software' } : conf);
+      if (pocas) { const n = Math.min(v.S.length, 900); for (let a = 0; a < n && !fail; a += 60) { const d = await readSamples(v, a, Math.min(n, a + 60)); for (let i = 0; i < d.length && !fail; i++) dec.decode(new EncodedVideoChunk({ type: v.S[a + i].key ? 'key' : 'delta', timestamp: Math.round(v.S[a + i].t * 1e6), data: d[i] })); while (dec.decodeQueueSize > 20 && !fail) await new Promise(r => setTimeout(r, 4)); } }
+      else for (const k of at) { if (fail) break; const [d] = await readSamples(v, k, k + 1); dec.decode(new EncodedVideoChunk({ type: 'key', timestamp: Math.round(v.S[k].t * 1e6), data: d })); }
+      if (!fail) await dec.flush(); } catch (e) { fail ||= e; } if (dec && dec.state !== 'closed') dec.close(); }
+  if (!shots.length) throw fail || new Error('sin imagen');
   const { bg, T, st } = plan(shots, P.W, P.H, when), step = v.fps > 90 && v.dur > 60 ? Math.round(v.fps / 60) : 1, col = collector(P.W, P.H, v.fps / step, toGray(bg), st), ropa = T && (!st || st.seeded) ? clothes(bg, T.cam, P.W, P.H) : null; post({ type: 'mesa', mano: !!st, W: P.W, H: P.H, bg: bg.slice(), quad: T && T.cam.quad });
-  let i = 0, last = 0; const total = v.S.length; fail = null;
-  dec = new VideoDecoder({ output: f => { if (i++ % step === 0) { const im = P.read(f), t = f.timestamp / 1e6; col.push(im, t); ropa?.push(im, t, col.Ms?.at(-1)); } f.close(); if (i - last > 40) { last = i; post({ type: 'avance', p: i / total }); } }, error: e => fail = e }); dec.configure(conf);
-  for (let a = 0; a < total; a += 40) { if (stopped()) { dec.close(); return { stop: 1 }; } const d = await readSamples(v, a, Math.min(total, a + 40)); for (let j = 0; j < d.length; j++) { while (dec.decodeQueueSize > 12 && !fail) await new Promise(r => setTimeout(r, 3)); if (fail) throw fail; dec.decode(new EncodedVideoChunk({ type: v.S[a + j].key ? 'key' : 'delta', timestamp: Math.round(v.S[a + j].t * 1e6), data: d[j] })); } }
-  await dec.flush(); dec.close(); const s = col.stats(), z = when.indexOf(s.refT); if (z >= 0 && shots[z] !== bg) post({ type: 'mesa', mano: true, W: P.W, H: P.H, bg: shots[z].slice(), quad: s.quad }); return { W: P.W, H: P.H, nat: Math.max(v.w, v.h), dur: v.dur, fps: v.fps / step, C: col.C, ts: col.ts, quad: T && T.cam.quad, ropa: ropa && ropa.out, ...s };
+  let i = 0, last = 0; const total = v.S.length;
+  if (await decodeRun(v, conf, f => { if (i++ % step === 0) { const im = P.read(f), t = f.timestamp / 1e6; col.push(im, t); ropa?.push(im, t, col.Ms?.at(-1)); } if (i - last > 40) { last = i; post({ type: 'avance', p: i / total }); } }, stopped, e => post({ type: 'tropiezo', t: String(e?.message || e) }))) return { stop: 1 };
+  const s = col.stats(), z = when.indexOf(s.refT); if (z >= 0 && shots[z] !== bg) post({ type: 'mesa', mano: true, W: P.W, H: P.H, bg: shots[z].slice(), quad: s.quad }); return { W: P.W, H: P.H, nat: Math.max(v.w, v.h), dur: v.dur, fps: v.fps / step, C: col.C, ts: col.ts, quad: T && T.cam.quad, ropa: ropa && ropa.out, ...s };
 }
 /* Plan B para otros formatos: se reproduce a media velocidad y se capturan los fotogramas */
 async function analysePlaying(video, post, stopped) {
-  if (!video.requestVideoFrameCallback) throw new Error('formato'); const P = painter(video.videoWidth, video.videoHeight, 0), dur = video.duration, shots = [], when = [], seek = t => new Promise((r, j) => { const o = setTimeout(() => j(new Error('formato')), 15000); video.addEventListener('seeked', () => { clearTimeout(o); setTimeout(r, 60); }, { once: true }); video.currentTime = t; });
+  if (!video.requestVideoFrameCallback || !video.videoWidth) throw new Error('formato'); const P = painter(video.videoWidth, video.videoHeight, 0), dur = video.duration, shots = [], when = [], seek = t => new Promise((r, j) => { const o = setTimeout(() => j(new Error('formato')), 15000); video.addEventListener('seeked', () => { clearTimeout(o); setTimeout(r, 60); }, { once: true }); video.currentTime = t; });
   video.muted = true; for (const q of [.06, .17, .28, .39, .5, .61, .72, .83, .94]) { await seek(q * dur); shots.push(P.read(video).slice()); when.push(video.currentTime); }
   const { bg, T, st } = plan(shots, P.W, P.H, when); post({ type: 'mesa', mano: !!st, W: P.W, H: P.H, bg: bg.slice(), quad: T && T.cam.quad }); await seek(0);
   const est = []; let col = null, prev = -1, fps = 30, rate = .5; const early = [];
