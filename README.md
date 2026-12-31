@@ -8,10 +8,13 @@ Todo se calcula en el navegador: **el vídeo no se sube a ningún sitio**.
 
 ### Entrenamiento
 
+Se elige qué medir (velocidad, precisión o mecánica) y se puede cambiar después sin repetir el análisis.
+
+- **Velocidad:** en cada golpe sube una pelota con los km/h máximos, justo al salir de la pala. La naranja es la del golpe más rápido. Gráfico golpe a golpe, media, regularidad y los cinco mejores.
 - **Precisión:** botes dentro de la diana, desvío a lo largo y a lo ancho. La diana la marca el entrenador en el mapa o, si no, es el punto donde más coloca el jugador.
 - **Mecánica al golpear:** velocidad y aceleración de la mano, codo, hombro, rodilla y tronco, con cuánto varían de un golpe a otro.
 - Golpes que se salen de su gesto habitual, con acceso directo al vídeo.
-- Velocidad de la bola, ritmo y altura sobre la red.
+- Ritmo y altura sobre la red.
 - La velocidad de cada golpe se ajusta con la bola que llega y la que sale, y con el sonido de la pala y del bote si el vídeo lo tiene.
 - Con panel de rebote sigue cada bola de ida y vuelta, también a 30 fps.
 - Comparación entre el principio y el final del entrenamiento.
@@ -69,6 +72,7 @@ Después abre `http://localhost:8000` en Chrome.
 | `gesto.js` | Mecánica de cada golpe a partir de la postura |
 | `tactica.js` | Patrones del rival y consejos |
 | `postura.js` | Detecta la postura de los jugadores |
+| `archivo.woff2` | Tipografía Archivo |
 | `vision_bundle.mjs`, `vision_wasm_internal.*` | Librería MediaPipe Tasks Vision 0.10.21 |
 | `modelo-persona.txt`, `modelo-postura.txt` | Modelos de MediaPipe Pose, en base64 |
 
@@ -86,5 +90,7 @@ No subas al repositorio vídeos en los que se reconozca a jugadores. El `.gitign
 ## Licencias
 
 MediaPipe, tanto la librería como los modelos, es de Google y usa la licencia Apache 2.0, incluida en `LICENSE-mediapipe.txt`. Los modelos se han convertido a base64 y se les han añadido metadatos de normalización.
+
+La tipografía Archivo usa la licencia SIL Open Font 1.1, incluida en `LICENSE-archivo.txt`.
 
 El código propio de CoachTT todavía no tiene licencia elegida.
