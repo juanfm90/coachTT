@@ -13,6 +13,7 @@ Se elige qué medir (velocidad, precisión o mecánica) y se puede cambiar despu
 - **Velocidad:** en cada golpe sube una pelota con los km/h máximos, justo al salir de la pala. La naranja es la del golpe más rápido. Gráfico golpe a golpe, media, regularidad y los cinco mejores.
 - **Precisión:** botes dentro de la diana, desvío a lo largo y a lo ancho. La diana la marca el entrenador en el mapa o, si no, es el punto donde más coloca el jugador.
 - **Mecánica al golpear:** velocidad y aceleración de la mano, codo, hombro, rodilla y tronco, con cuánto varían de un golpe a otro.
+- **Práctica de saque:** sigue la bola desde que sale de la mano hasta que la golpea y mide la altura del lanzamiento (con la marca de 16 cm del reglamento) y cuánto se desvía de la vertical. Vale grabar de lado o desde detrás. La escala sale de la gravedad, así que no hace falta ver la mesa.
 - Golpes que se salen de su gesto habitual, con acceso directo al vídeo.
 - Ritmo y altura sobre la red.
 - La velocidad de cada golpe se ajusta con la bola que llega y la que sale, y con el sonido de la pala y del bote si el vídeo lo tiene.
@@ -68,10 +69,11 @@ Después abre `http://localhost:8000` en Chrome.
 |---|---|
 | `index.html`, `app.js` | Interfaz, resultados, mapa y dibujo sobre el vídeo |
 | `worker.js` | Lanza el análisis en segundo plano |
-| `decode.js` | Lee el MP4 y extrae los fotogramas |
+| `decode.js` | Lee MP4, MOV, WebM y MKV y extrae los fotogramas |
 | `vision.js` | Busca la bola y une sus posiciones |
 | `geom.js` | Encuentra la mesa, calcula la cámara y la física del vuelo |
 | `stab.js` | Compensa el movimiento de la cámara |
+| `saque.js` | Sigue el lanzamiento del saque y mide su altura y desviación |
 | `rally.js` | Convierte la trayectoria en botes, golpes y puntos |
 | `cadena.js` | Enlaza cada golpe con el anterior para afinar velocidades |
 | `sonido.js` | Busca en el audio los golpes de pala, mesa y panel |

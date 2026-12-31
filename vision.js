@@ -2,7 +2,7 @@
 
 /* ---------- 1. Candidatas a bola: manchas pequeñas más claras que justo antes y justo después ---------- */
 function BallFinder(W, H, o = {}) {
-  const thr = o.thr || 16, N = W * H, lab = new Int32Array(N), stack = new Int32Array(N); let stamp = 0;
+  const thr = o.thr || 16, N = W * H, lab = new Int32Array(N), stack = new Int32Array(N), lab2 = o.core ? new Int32Array(N) : null; let stamp = 0, stamp2 = 0;
   const minA = o.minA || 4, maxA = o.maxA || 900, keep = o.keep || 40;
   return function find(prev, cur, next, rgba) {
     const out = []; stamp++;
@@ -16,13 +16,16 @@ function BallFinder(W, H, o = {}) {
         if (n > 4000) continue;
         for (const k of [j - 1, j + 1, j - W, j + W, j - W - 1, j - W + 1, j + W - 1, j + W + 1]) if (k >= 0 && k < N && lab[k] !== stamp && cur[k] - prev[k] >= thr * .6 && cur[k] - next[k] >= thr * .6) { lab[k] = stamp; stack[sp++] = k; }
       }
+      if (o.core && n > 30) {                      // la bola pegada a la mano sale como una sola mancha: se separa lo más claro
+        for (const corte of [.6, .8]) { const lim = corte * pw, dentro = [pk]; let m = 0, a = 0, X = 0, Y = 0, XX = 0, YY = 0, XY = 0; lab2[pk] = ++stamp2; while (dentro.length && m < 600) { const j = dentro.pop(), w = d(j), x = j % W, y3 = (j / W) | 0; m++; a += w; X += w * x; Y += w * y3; XX += w * x * x; YY += w * y3 * y3; XY += w * x * y3; for (const k of [j - 1, j + 1, j - W, j + W]) if (k > W && k < N - W && lab2[k] !== stamp2 && d(k) >= lim) { lab2[k] = stamp2; dentro.push(k); } }
+        if (m >= minA && m < .75 * n && m < 600) { const cx = X / a, cy = Y / a, A = XX / a - cx * cx + .08, B = YY / a - cy * cy + .08, C = XY / a - cx * cy, T = Math.sqrt((A - B) ** 2 / 4 + C * C), l1 = (A + B) / 2 + T, l2 = Math.max(.08, (A + B) / 2 - T); if (m / (Math.PI * 4 * Math.sqrt(l1 * l2)) > .5) { const v = rgba ? ballness(rgba, pk, W) : 1; out.push({ x: cx, y: cy, n: m, w: a / m, long: 4 * Math.sqrt(l1), wide: 4 * Math.sqrt(l2), ang: .5 * Math.atan2(2 * C, A - B), c: v, c0: v }); } } } }
       if (n < minA || n > maxA) continue;
       const x = sx / sw, y2 = sy / sw, a = sxx / sw - x * x + .08, b = syy / sw - y2 * y2 + .08, c = sxy / sw - x * y2, t = Math.sqrt((a - b) ** 2 / 4 + c * c), l1 = (a + b) / 2 + t, l2 = Math.max(.08, (a + b) / 2 - t);
       const fill = n / (Math.PI * 4 * Math.sqrt(l1 * l2)); if (fill < .45) continue;            // manchas deshilachadas, no
       const ang = .5 * Math.atan2(2 * c, a - b), long = 4 * Math.sqrt(l1), wide = 4 * Math.sqrt(l2); const c0 = rgba ? ballness(rgba, pk, W) : 1; let col = c0; if (col < .8 && long > 1.6 * wide) col = Math.max(col, .8 * unmix(rgba, x, y2, ang, wide, W, H));
       out.push({ x, y: y2, n, w: sw / n, long, wide, ang, c: col, c0 });
     }
-    const m = q => q.w * Math.min(q.n, 40); out.sort((p, q) => q.c0 * m(q) - p.c0 * m(p)); const more = out.slice(keep).filter(q => q.c > .45).sort((p, q) => q.c * m(q) - p.c * m(p)).slice(0, keep); return [...out.slice(0, keep), ...more];      // las de siempre y, detrás, las estelas que solo se reconocen descontando el fondo
+    const m = q => q.w * Math.min(q.n, 40); out.sort((p, q) => q.c0 * m(q) - p.c0 * m(p)); const more = out.slice(keep).filter(q => q.c > .45).sort((p, q) => q.c * m(q) - p.c * m(p)).slice(0, keep * 2); return [...out.slice(0, keep), ...more];      // las de siempre y, detrás, las estelas que solo se reconocen descontando el fondo
   };
 }
 
@@ -37,7 +40,9 @@ const ballTone = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g
 function unmix(a, x, y, ang, wide, W, H) {
   const px = (u, v) => { const i = 4 * (Math.max(0, Math.min(H - 1, Math.round(v))) * W + Math.max(0, Math.min(W - 1, Math.round(u)))); return [a[i], a[i + 1], a[i + 2]]; }, ux = Math.cos(ang), uy = Math.sin(ang), avg = l => [0, 1, 2].map(k => l.reduce((s, q) => s + q[k], 0) / l.length), T = [-3, -1.5, 0, 1.5, 3], o = wide * .9 + 2;
   const f = avg(T.map(t => px(x + ux * t, y + uy * t))), s1 = avg(T.map(t => px(x + ux * t - uy * o, y + uy * t + ux * o))), s2 = avg(T.map(t => px(x + ux * t + uy * o, y + uy * t - ux * o))); let best = 0;
-  for (const b of [[0, 1, 2].map(k => (s1[k] + s2[k]) / 2), s1, s2]) { const d = [0, 1, 2].map(k => f[k] - b[k]); if (d[0] + d[1] + d[2] < 18 || Math.min(...d) < -12) continue; for (const al of [.18, .25, .35, .5, .7]) { const q = [0, 1, 2].map(k => b[k] + d[k] / al); if (Math.max(...q) > 285) continue; best = Math.max(best, ballTone(...q.map(v => Math.max(0, Math.min(255, v))))); } }
+  for (const b of [[0, 1, 2].map(k => (s1[k] + s2[k]) / 2), s1, s2]) { const d = [0, 1, 2].map(k => f[k] - b[k]); if (d[0] + d[1] + d[2] < 18 || Math.min(...d) < -12) continue;
+    // en vídeos comprimidos el color se guarda con la mitad de detalle: una estela fina conserva su brillo, pero se tiñe del color del fondo
+    const sb = b[0] + b[1] + b[2] + 20, sf = f[0] + f[1] + f[2] + 20; if (Math.abs(b[0] / sb - f[0] / sf) < .07 && Math.abs(b[2] / sb - f[2] / sf) < .1 && sf > sb * 1.18 && d[0] + d[1] + d[2] > 45) best = Math.max(best, .75); for (const al of [.18, .25, .35, .5, .7]) { const q = [0, 1, 2].map(k => b[k] + d[k] / al); if (Math.max(...q) > 285) continue; best = Math.max(best, ballTone(...q.map(v => Math.max(0, Math.min(255, v))))); } }
   return best;
 }
 
