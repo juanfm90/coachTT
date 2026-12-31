@@ -26,6 +26,8 @@ Se elige qué medir (velocidad, precisión o mecánica) y se puede cambiar despu
 - Marcador, sets, mapa de botes y datos técnicos.
 - Reconoce a cada jugador por el color de la ropa, también tras el cambio de campo, si la cámara está quieta y visten distinto.
 
+Se pueden elegir varios vídeos de golpe: se analizan en cola (dos a la vez si el dispositivo tiene 8 núcleos y 8 GB) mientras se usa el resto de la app.
+
 En los dos modos se ve la trayectoria de la bola sobre el vídeo, el mapa de botes en directo y el esqueleto del jugador. Al parar el vídeo aparece la velocidad de la bola en ese instante, y con «Velocidad en directo» se ve también con el vídeo en marcha.
 
 ## Descargar el vídeo

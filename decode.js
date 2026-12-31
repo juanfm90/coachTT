@@ -78,7 +78,7 @@ async function analyseMp4(v, post, stopped) {
   let i = 0, last = 0; const total = v.S.length; fail = null;
   dec = new VideoDecoder({ output: f => { if (i++ % step === 0) { const im = P.read(f), t = f.timestamp / 1e6; col.push(im, t); ropa?.push(im, t, col.Ms?.at(-1)); } f.close(); if (i - last > 40) { last = i; post({ type: 'avance', p: i / total }); } }, error: e => fail = e }); dec.configure(conf);
   for (let a = 0; a < total; a += 40) { if (stopped()) { dec.close(); return { stop: 1 }; } const d = await readSamples(v, a, Math.min(total, a + 40)); for (let j = 0; j < d.length; j++) { while (dec.decodeQueueSize > 12 && !fail) await new Promise(r => setTimeout(r, 3)); if (fail) throw fail; dec.decode(new EncodedVideoChunk({ type: v.S[a + j].key ? 'key' : 'delta', timestamp: Math.round(v.S[a + j].t * 1e6), data: d[j] })); } }
-  await dec.flush(); dec.close(); const s = col.stats(), z = when.indexOf(s.refT); if (z >= 0 && shots[z] !== bg) post({ type: 'mesa', mano: true, W: P.W, H: P.H, bg: shots[z].slice(), quad: s.quad }); return { W: P.W, H: P.H, nat: Math.max(v.w, v.h), fps: v.fps / step, C: col.C, ts: col.ts, quad: T && T.cam.quad, ropa: ropa && ropa.out, ...s };
+  await dec.flush(); dec.close(); const s = col.stats(), z = when.indexOf(s.refT); if (z >= 0 && shots[z] !== bg) post({ type: 'mesa', mano: true, W: P.W, H: P.H, bg: shots[z].slice(), quad: s.quad }); return { W: P.W, H: P.H, nat: Math.max(v.w, v.h), dur: v.dur, fps: v.fps / step, C: col.C, ts: col.ts, quad: T && T.cam.quad, ropa: ropa && ropa.out, ...s };
 }
 /* Plan B para otros formatos: se reproduce a media velocidad y se capturan los fotogramas */
 async function analysePlaying(video, post, stopped) {
