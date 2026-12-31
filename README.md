@@ -54,7 +54,7 @@ Después abre `http://localhost:8000` en Chrome.
 ## Limitaciones
 
 - Las velocidades y los ángulos son aproximados, porque salen de una sola cámara. Con vídeo real, la velocidad de la bola puede desviarse alrededor de un 10 %.
-- A 25 o 30 fps se pierden botes y el ganador del punto es dudoso.
+- A 25 o 30 fps se pierden botes y el ganador del punto es dudoso. En un partido real de 640×360 a 25 fps, contado a mano en dos trozos, encuentra 56 de 61 botes.
 - Con la cámara detrás de un jugador falla más que de lado.
 - No mide el efecto. Distinguir derecha de revés es experimental y solo se muestra en entrenamiento.
 - Los patrones de un partido necesitan unos 40 puntos como mínimo. Con partidos simulados de 80 puntos encuentra la mayoría de las debilidades reales y rara vez da por claro un patrón que no existe; con partidos reales completos está por comprobar.

@@ -19,15 +19,26 @@ function BallFinder(W, H, o = {}) {
       if (n < minA || n > maxA) continue;
       const x = sx / sw, y2 = sy / sw, a = sxx / sw - x * x + .08, b = syy / sw - y2 * y2 + .08, c = sxy / sw - x * y2, t = Math.sqrt((a - b) ** 2 / 4 + c * c), l1 = (a + b) / 2 + t, l2 = Math.max(.08, (a + b) / 2 - t);
       const fill = n / (Math.PI * 4 * Math.sqrt(l1 * l2)); if (fill < .45) continue;            // manchas deshilachadas, no
-      out.push({ x, y: y2, n, w: sw / n, long: 4 * Math.sqrt(l1), wide: 4 * Math.sqrt(l2), ang: .5 * Math.atan2(2 * c, a - b), c: rgba ? ballness(rgba, pk, W) : 1 });
+      const ang = .5 * Math.atan2(2 * c, a - b), long = 4 * Math.sqrt(l1), wide = 4 * Math.sqrt(l2); const c0 = rgba ? ballness(rgba, pk, W) : 1; let col = c0; if (col < .8 && long > 1.6 * wide) col = Math.max(col, .8 * unmix(rgba, x, y2, ang, wide, W, H));
+      out.push({ x, y: y2, n, w: sw / n, long, wide, ang, c: col, c0 });
     }
-    out.sort((p, q) => q.c * q.w * Math.min(q.n, 40) - p.c * p.w * Math.min(p.n, 40)); return out.slice(0, keep);
+    const m = q => q.w * Math.min(q.n, 40); out.sort((p, q) => q.c0 * m(q) - p.c0 * m(p)); const more = out.slice(keep).filter(q => q.c > .45).sort((p, q) => q.c * m(q) - p.c * m(p)).slice(0, keep); return [...out.slice(0, keep), ...more];      // las de siempre y, detrás, las estelas que solo se reconocen descontando el fondo
   };
 }
 
 function ballness(a, i, W) {                  // 1 si el punto más claro de la mancha es blanco o naranja de bola; baja con otros colores
   let r = 0, g = 0, b = 0; for (let k of [i, i - 1, i + 1, i - W, i + W]) { if (k < 0 || 4 * k + 2 >= a.length) k = i; r += a[4 * k]; g += a[4 * k + 1]; b += a[4 * k + 2]; } r /= 5; g /= 5; b /= 5; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = (mx - mn) / (mx + 1), white = Math.max(0, Math.min(1, (.5 - s) / .22)) * Math.max(0, Math.min(1, (mx - 70) / 60));
   const h = mx === r && mx > mn ? 60 * (g - b) / (mx - mn) : 999, orange = h > 14 && h < 44 && s > .45 && mx > 170 ? .9 : 0; return Math.max(.05, white, orange);
+}
+
+const ballTone = (r, g, b) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = (mx - mn) / (mx + 1), h = mx === r && mx > mn ? 60 * (g - b) / (mx - mn) : 999; return Math.max(Math.max(0, Math.min(1, (.5 - s) / .22)) * Math.max(0, Math.min(1, (mx - 70) / 60)), h > 14 && h < 44 && s > .45 && mx > 170 ? .9 : 0); };
+/* Una bola rápida deja una estela medio transparente que toma el color de lo que hay detrás (mesa, suelo). Se mira el fondo a los dos lados
+   de la estela, se descuenta y se pregunta si lo que queda encima es de color de bola. */
+function unmix(a, x, y, ang, wide, W, H) {
+  const px = (u, v) => { const i = 4 * (Math.max(0, Math.min(H - 1, Math.round(v))) * W + Math.max(0, Math.min(W - 1, Math.round(u)))); return [a[i], a[i + 1], a[i + 2]]; }, ux = Math.cos(ang), uy = Math.sin(ang), avg = l => [0, 1, 2].map(k => l.reduce((s, q) => s + q[k], 0) / l.length), T = [-3, -1.5, 0, 1.5, 3], o = wide * .9 + 2;
+  const f = avg(T.map(t => px(x + ux * t, y + uy * t))), s1 = avg(T.map(t => px(x + ux * t - uy * o, y + uy * t + ux * o))), s2 = avg(T.map(t => px(x + ux * t + uy * o, y + uy * t - ux * o))); let best = 0;
+  for (const b of [[0, 1, 2].map(k => (s1[k] + s2[k]) / 2), s1, s2]) { const d = [0, 1, 2].map(k => f[k] - b[k]); if (d[0] + d[1] + d[2] < 18 || Math.min(...d) < -12) continue; for (const al of [.18, .25, .35, .5, .7]) { const q = [0, 1, 2].map(k => b[k] + d[k] / al); if (Math.max(...q) > 285) continue; best = Math.max(best, ballTone(...q.map(v => Math.max(0, Math.min(255, v))))); } }
+  return best;
 }
 
 /* ---------- 2. Enlace: arcos suaves, casi parabólicos ---------- */
@@ -44,6 +55,7 @@ function fit(p, k, t, quad) {
   const A = (a * (s2 * s4 - s3 * s3) - s1 * (b * s4 - s3 * c) + s2 * (b * s3 - s2 * c)) / D, B = (s0 * (b * s4 - c * s3) - a * (s1 * s4 - s3 * s2) + s2 * (s1 * c - b * s2)) / D, C = (s0 * (s2 * c - s3 * b) - s1 * (s1 * c - b * s2) + a * (s1 * s3 - s2 * s2)) / D;
   return A + B * u + C * u * u;
 }
+const pt = (t, q) => ({ t, x: q.x, y: q.y, n: q.n, w: q.w, long: q.long, wide: q.wide, ang: q.ang, c: q.c, s: q.s });      // sin copiar de más: hay millones
 function linkTracks(frames, o) {               // frames[t] = candidatas; o.ppm = píxeles por metro; o.fps
   const vmax = 38 * o.ppm / o.fps, vmin = .5 * o.ppm / o.fps, miss = Math.max(2, Math.round(o.fps * .035)), live = [], done = [];
   for (let t = 0; t < frames.length; t++) {
@@ -51,17 +63,17 @@ function linkTracks(frames, o) {               // frames[t] = candidatas; o.ppm 
     live.sort((a, b) => b.q - a.q);
     for (const tr of live) {
       const l = tr.pts[tr.pts.length - 1], [px, py] = predict(tr, t, o.fps < 90), gap = t - l.t, v = tr.v, R = Math.max(2.5, .02 * o.ppm, (tr.pts.length < 4 ? .35 : .22) * v * gap); let best = null, bd = R;
-      for (let i = 0; i < c.length; i++) { const q = c[i], e = Math.hypot(q.x - px, q.y - py) * (1 + .4 * Math.abs(Math.log(q.n / tr.n))); if (e < bd) { bd = e; best = i; } }
+      for (let i = 0; i < c.length; i++) { const q = c[i], dx = q.x - px, dy = q.y - py; if (dx >= bd || dx <= -bd || dy >= bd || dy <= -bd) continue; const e = Math.sqrt(dx * dx + dy * dy) * (1 + .4 * Math.abs(Math.log(q.n / tr.n))); if (e < bd) { bd = e; best = i; } }
       if (best === null) continue; const q = c[best]; if (tr.pts.length > 3) used.add(best);
-      tr.err += bd; tr.v = .6 * v + .4 * Math.hypot(q.x - l.x, q.y - l.y) / gap; tr.n = .8 * tr.n + .2 * q.n; tr.pts.push({ t, ...q }); tr.q += (q.s ?? 1) - .3 * bd / R;
+      tr.err += bd; tr.v = .6 * v + .4 * Math.hypot(q.x - l.x, q.y - l.y) / gap; tr.n = .8 * tr.n + .2 * q.n; tr.pts.push(pt(t, q)); tr.q += (q.s ?? 1) - .3 * bd / R;
     }
     for (let i = live.length; i--;) if (t - live[i].pts[live[i].pts.length - 1].t > miss) done.push(...live.splice(i, 1));
     const pv = frames[t - 1] || [];
     for (let i = 0; i < c.length; i++) if (!used.has(i)) for (let j = 0; j < pv.length; j++) {
-      const a = pv[j], b = c[i], v = Math.hypot(a.x - b.x, a.y - b.y); if (v < vmin || v > vmax || Math.abs(Math.log(a.n / b.n)) > 1.2) continue;
+      const a = pv[j], b = c[i], dx = a.x - b.x, dy = a.y - b.y, v = Math.sqrt(dx * dx + dy * dy); if (v < vmin || v > vmax || Math.abs(Math.log(a.n / b.n)) > 1.2) continue;
       if (v > 6 && a.ang !== undefined) { const dir = Math.atan2(b.y - a.y, b.x - a.x); let bad = 0; for (const z of [a, b]) if (z.long > 1.7 * z.wide && z.long > 6) { let k = Math.abs(dir - z.ang) % Math.PI; if (k > Math.PI / 2) k = Math.PI - k; if (k > .6) bad++; } if (bad) continue; }        // la estela apunta hacia donde vuela
       if (o.fps < 45 && v > 60 && Math.max(a.long / a.wide, b.long / b.wide) < 1.25) continue;                                  // tan rápida y sin estela: no es la misma mancha
-      live.push({ pts: [{ t: t - 1, ...a }, { t, ...b }], v, n: b.n, err: 0, q: ((a.s ?? 1) + (b.s ?? 1)) / 2 });
+      live.push({ pts: [pt(t - 1, a), pt(t, b)], v, n: b.n, err: 0, q: ((a.s ?? 1) + (b.s ?? 1)) / 2 });
     }
     if (live.length > 500) { live.sort((a, b) => b.q - a.q); live.length = 500; }
   }

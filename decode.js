@@ -65,7 +65,7 @@ function collector(W, H, fps, bgGray, plan) {
   const k = Math.max(1, Math.round(fps / 60)), find = BallFinder(W, H), ring = [], C = [], ts = []; let other = 0, n = 0;
   return { C, ts, push(rgba, t) { const g = toGray(rgba); let d = 0, m = 0; for (let y = 6; y < H; y += 12) for (let x = 6; x < W; x += 12) { m++; if (Math.abs(g[y * W + x] - bgGray[y * W + x]) > 34) d++; } const cut = d / m > .42; n++; if (cut) other++; ring.push({ g, rgba, t, cut }); if (ring.length > 2 * k + 1) ring.shift(); if (ring.length === 2 * k + 1) { const q = ring[k]; C.push(ring.some(z => z.cut) ? [] : find(ring[0].g, q.g, ring[2 * k].g, q.rgba).map(tidy)); ts.push(q.t); } }, stats: () => ({ other: other / Math.max(1, n) }) };
 }
-const tidy = z => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), n: +z.n.toFixed(1), w: Math.round(z.w), long: +z.long.toFixed(1), wide: +z.wide.toFixed(1), ang: +z.ang.toFixed(2), c: +z.c.toFixed(2) });
+const tidy = z => ({ x: +z.x.toFixed(2), y: +z.y.toFixed(2), n: +z.n.toFixed(1), w: Math.round(z.w), long: +z.long.toFixed(1), wide: +z.wide.toFixed(1), ang: +z.ang.toFixed(2), c: +z.c.toFixed(2), c0: +(z.c0 ?? z.c).toFixed(2) });
 async function analyseMp4(v, post, stopped) {
   const conf = { codec: v.codec, codedWidth: v.w, codedHeight: v.h, description: v.desc, optimizeForLatency: false }; if (typeof VideoDecoder === 'undefined' || !(await VideoDecoder.isConfigSupported(conf).catch(() => ({}))).supported) return null;
   const P = painter(v.w, v.h, v.rot), keys = v.S.map((s, i) => s.key ? i : -1).filter(i => i >= 0), shots = [], when = []; let fail = null;
@@ -78,7 +78,7 @@ async function analyseMp4(v, post, stopped) {
   let i = 0, last = 0; const total = v.S.length; fail = null;
   dec = new VideoDecoder({ output: f => { if (i++ % step === 0) { const im = P.read(f), t = f.timestamp / 1e6; col.push(im, t); ropa?.push(im, t, col.Ms?.at(-1)); } f.close(); if (i - last > 40) { last = i; post({ type: 'avance', p: i / total }); } }, error: e => fail = e }); dec.configure(conf);
   for (let a = 0; a < total; a += 40) { if (stopped()) { dec.close(); return { stop: 1 }; } const d = await readSamples(v, a, Math.min(total, a + 40)); for (let j = 0; j < d.length; j++) { while (dec.decodeQueueSize > 12 && !fail) await new Promise(r => setTimeout(r, 3)); if (fail) throw fail; dec.decode(new EncodedVideoChunk({ type: v.S[a + j].key ? 'key' : 'delta', timestamp: Math.round(v.S[a + j].t * 1e6), data: d[j] })); } }
-  await dec.flush(); dec.close(); const s = col.stats(), z = when.indexOf(s.refT); if (z >= 0 && shots[z] !== bg) post({ type: 'mesa', mano: true, W: P.W, H: P.H, bg: shots[z].slice(), quad: s.quad }); return { W: P.W, H: P.H, fps: v.fps / step, C: col.C, ts: col.ts, quad: T && T.cam.quad, ropa: ropa && ropa.out, ...s };
+  await dec.flush(); dec.close(); const s = col.stats(), z = when.indexOf(s.refT); if (z >= 0 && shots[z] !== bg) post({ type: 'mesa', mano: true, W: P.W, H: P.H, bg: shots[z].slice(), quad: s.quad }); return { W: P.W, H: P.H, nat: Math.max(v.w, v.h), fps: v.fps / step, C: col.C, ts: col.ts, quad: T && T.cam.quad, ropa: ropa && ropa.out, ...s };
 }
 /* Plan B para otros formatos: se reproduce a media velocidad y se capturan los fotogramas */
 async function analysePlaying(video, post, stopped) {
